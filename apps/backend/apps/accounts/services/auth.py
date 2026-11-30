@@ -46,14 +46,16 @@ class FaceCheck:
 
 
 def resolve_user(identifier: str):
+    """Un cliente desactivado desde el panel (HU19) se trata como inexistente."""
     ident = (identifier or "").strip()
     if not ident:
         return None
+    users = User.objects.filter(is_active=True)
     if "@" in ident:
-        return User.objects.filter(email__iexact=ident).first()
+        return users.filter(email__iexact=ident).first()
     if ident.isdigit():
-        return User.objects.filter(dni=ident).first()
-    return User.objects.filter(email__iexact=ident).first()
+        return users.filter(dni=ident).first()
+    return users.filter(email__iexact=ident).first()
 
 
 # --- Bloqueo -----------------------------------------------------------

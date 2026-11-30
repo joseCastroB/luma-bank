@@ -6,6 +6,7 @@ from smtplib import SMTPException
 import pyotp
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
@@ -13,6 +14,8 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import AuditLog, FaceEmbedding, LoginAttempt
 from apps.accounts.services import crypto, face_store, registration, security_mail
+from apps.backoffice import roles
+from apps.backoffice.models import AdminRequest
 
 User = get_user_model()
 
@@ -131,6 +134,8 @@ class TestAvisoDeBloqueo:
 
 @pytest.mark.django_db
 class TestDesbloqueoPorAdministrador:
+    """HU05 con HU19: soporte pide el desbloqueo y un supervisor lo aprueba."""
+
     @pytest.fixture(autouse=True)
     def _estaticos_sin_manifiesto(self, settings):
         """Las pruebas no corren collectstatic y el admin pide sus estáticos."""
@@ -139,25 +144,48 @@ class TestDesbloqueoPorAdministrador:
             "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
         }
 
-    @pytest.fixture
-    def admin_client(self, client):
-        admin = User.objects.create_superuser(
-            username="admin@example.com", email="admin@example.com", password="Clave-Segura-2026"
+    def _personal(self, correo, rol):
+        user = User.objects.create_user(
+            username=correo, email=correo, password="Clave-Segura-2026", is_staff=True
         )
-        client.force_login(admin)
-        client.admin_user = admin
+        user.groups.add(Group.objects.get(name=rol))
+        return user
+
+    @pytest.fixture
+    def soporte(self, client):
+        client.force_login(self._personal("soporte@example.com", roles.SUPPORT))
         return client
 
-    def _accion(self, client, *usuarios):
+    @pytest.fixture
+    def supervisor(self):
+        from django.test import Client
+
+        client = Client()
+        client.force_login(self._personal("supervisor@example.com", roles.SUPERVISOR))
+        return client
+
+    def _solicitar(self, client, user):
         return client.post(
-            reverse("admin:accounts_user_changelist"),
-            {"action": "desbloquear_cuentas", "_selected_action": [u.pk for u in usuarios]},
+            reverse("admin:backoffice_adminrequest_add"),
+            {"action": "unlock_access", "client": user.pk, "reason": "Llamó a soporte"},
             follow=True,
         )
 
-    def test_desbloquea_y_reinicia_los_intentos(self, admin_client, registro):
+    def _aprobar(self, client):
+        ids = list(AdminRequest.objects.values_list("pk", flat=True))
+        return client.post(
+            reverse("admin:backoffice_adminrequest_changelist"),
+            {"action": "aprobar", "_selected_action": ids},
+            follow=True,
+        )
+
+    def test_desbloquea_y_reinicia_los_intentos(self, soporte, supervisor, registro):
         user = _bloquear(registro)
-        assert self._accion(admin_client, user).status_code == 200
+        assert self._solicitar(soporte, user).status_code == 200
+        user.refresh_from_db()
+        assert user.locked_until is not None  # Aún no: falta la aprobación.
+
+        assert self._aprobar(supervisor).status_code == 200
         user.refresh_from_db()
         assert user.locked_until is None
         assert user.failed_login_attempts == 0
@@ -165,46 +193,54 @@ class TestDesbloqueoPorAdministrador:
         # Y el cliente vuelve a entrar.
         assert _login_facial(APIClient(), ROSTRO).status_code == 200
 
-    def test_deja_registro_de_auditoria(self, admin_client, registro):
+    def test_deja_registro_de_auditoria(self, soporte, supervisor, registro):
         user = _bloquear(registro)
-        self._accion(admin_client, user)
+        self._solicitar(soporte, user)
+        self._aprobar(supervisor)
         log = AuditLog.objects.get(action="account.unlock")
-        assert log.user == admin_client.admin_user
+        assert log.user.email == "supervisor@example.com"
         assert log.entity == "usuario"
         assert log.entity_id == str(user.pk)
         assert log.ip_address
+        solicitante = User.objects.get(email="soporte@example.com")
+        assert log.metadata["requested_by"] == solicitante.pk
+        assert log.metadata["admin_request"] == AdminRequest.objects.get().pk
 
-    def test_ignora_cuentas_que_no_estan_bloqueadas(self, admin_client, registro):
-        self._accion(admin_client, registro.user)
-        assert not AuditLog.objects.filter(action="account.unlock").exists()
+    def test_no_se_pide_si_no_esta_bloqueada(self, soporte, registro):
+        resp = self._solicitar(soporte, registro.user)
+        assert "no está bloqueado" in resp.content.decode()
+        assert not AdminRequest.objects.exists()
 
-    def test_no_se_puede_desbloquear_editando_el_formulario(self, admin_client, registro):
-        """Sin la acción no habría auditoría: los campos de bloqueo son de solo lectura."""
+    def test_no_se_puede_desbloquear_editando_el_formulario(self, client, registro):
+        """Ni el superusuario edita el bloqueo a mano: los campos son de solo lectura."""
+        admin = User.objects.create_superuser(
+            username="admin@example.com", email="admin@example.com", password="Clave-2026-Segura"
+        )
+        client.force_login(admin)
         user = _bloquear(registro)
-        resp = admin_client.get(reverse("admin:accounts_user_change", args=[user.pk]))
+        resp = client.get(reverse("admin:accounts_user_change", args=[user.pk]))
         assert b'name="locked_until' not in resp.content
 
-    def test_personal_sin_permiso_no_puede(self, client, registro):
+    def test_soporte_no_puede_aprobar(self, soporte, registro):
         user = _bloquear(registro)
-        staff = User.objects.create_user(
-            username="staff@example.com",
-            email="staff@example.com",
-            password="Clave-Segura-2026",
-            is_staff=True,
-        )
-        client.force_login(staff)
-        self._accion(client, user)
+        self._solicitar(soporte, user)
+        self._aprobar(soporte)
         user.refresh_from_db()
         assert user.locked_until is not None
+        assert AdminRequest.objects.get().status == AdminRequest.Status.PENDING
 
-    def test_la_bitacora_no_se_puede_modificar_desde_el_admin(self, admin_client, registro):
+    def test_la_bitacora_no_se_puede_modificar_desde_el_admin(self, client, registro):
+        admin = User.objects.create_superuser(
+            username="admin@example.com", email="admin@example.com", password="Clave-2026-Segura"
+        )
+        client.force_login(admin)
         _bloquear(registro)
         log = AuditLog.objects.get(action="account.lock")
-        assert admin_client.get(reverse("admin:accounts_auditlog_changelist")).status_code == 200
+        assert client.get(reverse("admin:accounts_auditlog_changelist")).status_code == 200
         borrar = reverse("admin:accounts_auditlog_delete", args=[log.pk])
-        assert admin_client.post(borrar, {"post": "yes"}).status_code == 403
+        assert client.post(borrar, {"post": "yes"}).status_code == 403
         assert AuditLog.objects.filter(pk=log.pk).exists()
-        assert admin_client.get(reverse("admin:accounts_auditlog_add")).status_code == 403
+        assert client.get(reverse("admin:accounts_auditlog_add")).status_code == 403
 
 
 @pytest.mark.django_db

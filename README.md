@@ -43,9 +43,8 @@ Asistente de 5 pasos:
 ### Seguridad de la cuenta
 
 - **HU05, bloqueo:** a los 5 fallos la cuenta se bloquea 30 minutos y se avisa por
-  correo (en desarrollo, se imprime en la consola del backend). Un administrador la
-  desbloquea con la acción "Desbloquear cuentas seleccionadas" del admin; queda en
-  la bitácora de auditoría, que el admin solo puede leer.
+  correo (en desarrollo, se imprime en la consola del backend). Se desbloquea desde
+  el panel administrativo con una solicitud que aprueba otra persona (ver HU19).
 - **HU06, biometría:** `POST /api/v1/accounts/me/biometrics/` (pantalla `/app/seguridad`)
   pide el código TOTP y una nueva prueba de vida, reemplaza el vector en MinIO y deja
   la fecha y hora en la bitácora.
@@ -64,6 +63,10 @@ Los números de HU son los del backlog (`Historias_de_Usuario_LumaBankv2`).
 | HU13 | Transferencia a terceros por CCI (TOTP sobre el umbral) | `POST transfers/third-party/` |
 | HU13 | Comprobante en PDF | `GET transactions/<codigo>/receipt/` |
 | HU14 | Conversión al tipo de cambio de SUNAT | `GET exchange/quote/`, `POST exchange/` |
+| HU15 | Tarjeta de débito virtual: emitir, congelar, límite diario | `/api/v1/cards/` |
+| HU16 | Activar o desactivar compras por internet | `POST /api/v1/cards/<id>/online-purchases/` |
+| HU17 | Correo por cada operación completada | (automático) |
+| HU18 | Estado de cuenta en PDF por periodo | `GET accounts/<numero>/statement/` |
 
 - **HU11, inactividad:** el frontend avisa a los 4:30 min y cierra a los 5 min; el
   JWT dura 5 min y se renueva solo con actividad (refresh de 10 min).
@@ -77,6 +80,31 @@ Los números de HU son los del backlog (`Historias_de_Usuario_LumaBankv2`).
 - **Saldo de prueba:** `python manage.py depositar <numero> <monto>` (solo con DEBUG).
 - Las transferencias a otros bancos se simulan: se debitan al instante, sin conexión
   real con una cámara de compensación.
+
+### Panel administrativo (HU19, `/admin/`)
+
+Es el admin de Django. Cada persona del equipo interno es `is_staff` y pertenece a
+**un** rol; el panel solo le muestra lo que su rol permite. Los roles se sincronizan
+solos tras cada `migrate` (fuente de verdad: `apps/backoffice/roles.py`).
+
+| Rol | Puede |
+|-----|-------|
+| Operador de soporte | Consultar clientes, cuentas, tarjetas e intentos de login; **proponer** solicitudes |
+| Supervisor de operaciones | Consultar lo mismo; **aprobar o rechazar** solicitudes |
+| Auditor | Leer la bitácora de auditoría y las solicitudes |
+
+- **Cuatro ojos:** desbloquear acceso, desactivar o reactivar un cliente, congelar o
+  reactivar una cuenta y bloquear una tarjeta son *solicitudes*: solo se ejecutan
+  cuando otra persona las aprueba. Nadie aprueba lo que pidió, ni el superusuario
+  (también lo impide una restricción de la base).
+- **Bitácora inalterable:** cada registro se encadena con el hash SHA-256 del
+  anterior y un trigger de Postgres rechaza `UPDATE` y `DELETE`. Los cambios hechos
+  en el panel también se copian a la bitácora. Para comprobar que nadie la alteró:
+  `python manage.py verificar_bitacora`.
+- Para crear a alguien del equipo: con el superusuario, en *Usuarios*, marca
+  "Es staff" y asígnale el grupo de su rol.
+- En desarrollo, `preparar_e2e` crea `e2e.soporte`, `e2e.supervisor` y `e2e.auditor`
+  (`@lumabank.test`, contraseña de `apps/frontend/e2e/datos.ts`).
 
 ---
 

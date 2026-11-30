@@ -30,6 +30,7 @@ export default defineConfig({
   projects: [
     { name: "sesion", testMatch: /sesion\.setup\.ts/ },
     { name: "funcional-publico", testMatch: /(publico|registro|login)\.spec\.ts/ },
+    { name: "funcional-panel", testMatch: /panel\.spec\.ts/ },
     {
       name: "funcional-banca",
       testMatch: /banca\.spec\.ts/,
