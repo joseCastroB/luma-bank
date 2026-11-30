@@ -10,6 +10,7 @@ const LINKS = [
   { to: "/app", label: "Inicio", end: true },
   { to: "/app/transferir", label: "Transferir", end: false },
   { to: "/app/convertir", label: "Convertir", end: false },
+  { to: "/app/tarjeta", label: "Tarjeta", end: false },
   { to: "/app/seguridad", label: "Seguridad", end: false },
 ];
 
@@ -31,7 +32,7 @@ export function AppLayout() {
       <header className="border-b border-white/10 bg-charcoal text-white">
         <Container className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
           <Logo />
-          <nav className="order-last flex w-full gap-1 sm:order-none sm:w-auto" aria-label="Principal">
+          <nav className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto" aria-label="Principal">
             {LINKS.map((link) => (
               <NavLink
                 key={link.to}

@@ -11,6 +11,8 @@ from django.core.management import CommandError, call_command
 from apps.accounts.services import auth
 from apps.banking.models import Account, ExchangeRate, SavingsRate, Transaction
 from apps.banking.services import open_account
+from apps.cards.models import Card
+from apps.cards.services import authorize_purchase, issue_virtual_card
 
 User = get_user_model()
 
@@ -62,3 +64,15 @@ def test_repetirlo_reinicia_solo_a_los_clientes_de_prueba(con_debug, cuenta_ajen
     assert primera != segunda
     assert Account.objects.filter(user__email="e2e@lumabank.test").count() == 3
     assert Account.objects.filter(pk=cuenta_ajena.pk).exists()
+
+
+def test_repetirlo_borra_las_tarjetas_de_prueba(con_debug):
+    """Las tarjetas protegen a su cuenta: sin borrarlas antes, la segunda corrida fallaría."""
+    numeros = _preparar()
+    cliente = User.objects.get(email="e2e@lumabank.test")
+    tarjeta = issue_virtual_card(cliente, account_number=numeros["cuentaPen"])
+    authorize_purchase(tarjeta, merchant="Comercio E2E", amount=Decimal("10.00"))
+
+    _preparar()
+
+    assert not Card.objects.filter(user=cliente).exists()

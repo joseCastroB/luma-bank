@@ -252,3 +252,49 @@ test.describe("HU11 Cierre de sesión por inactividad", () => {
     await expect(page.getByText("Cerramos tu sesión por inactividad.", { exact: false })).toBeVisible();
   });
 });
+
+test.describe("HU15 Tarjeta de débito virtual", () => {
+  // Un solo caso: emitir, congelar y limitar dependen del estado que deja el paso anterior.
+  test("CP-F37 congelada rechaza compras y el límite diario corta lo que lo excede", async ({ page }) => {
+    const { cuentaPen } = cuentas();
+    await page.goto("/app/tarjeta");
+    await expect(page.getByRole("heading", { name: "Tarjeta de débito virtual" })).toBeVisible();
+
+    await page.getByLabel("Cuenta asociada").selectOption(cuentaPen);
+    await page.getByRole("button", { name: "Solicitar tarjeta" }).click();
+    await expect(page.getByRole("img", { name: /Tarjeta Visa terminada en/ })).toBeVisible();
+
+    const pagar = async (comercio: string, monto: string) => {
+      await page.getByLabel("Comercio").fill(comercio);
+      await page.getByLabel(/^Monto/).fill(monto);
+      await page.getByRole("button", { name: "Pagar" }).click();
+    };
+
+    // Congelar pide confirmación y, mientras dure, rechaza cualquier compra.
+    await page.getByRole("button", { name: "Congelar tarjeta" }).click();
+    const confirmar = page.getByRole("alertdialog", { name: /Congelar tu tarjeta/ });
+    await expect(confirmar).toBeVisible();
+    await confirmar.getByRole("button", { name: "Sí, congelar" }).click();
+    await expect(page.getByRole("heading", { name: "Tarjeta congelada" })).toBeVisible();
+    await pagar("Tienda Congelada", "1.00");
+    await expect(page.getByRole("alert")).toContainText("Compra rechazada: Tu tarjeta está congelada");
+
+    await page.getByRole("button", { name: "Descongelar tarjeta" }).click();
+    await expect(page.getByText("Tu tarjeta está activa otra vez.")).toBeVisible();
+
+    // Con un límite de S/ 50, una compra de S/ 60 se rechaza y una de S/ 40 pasa.
+    await page.getByLabel(/Nuevo límite diario/).fill("50");
+    await page.getByRole("button", { name: "Guardar límite" }).click();
+    await expect(page.getByText("Tu nuevo límite diario es S/ 50.00.")).toBeVisible();
+
+    await pagar("Tienda Cara", "60.00");
+    await expect(page.getByRole("alert")).toContainText("supera tu límite diario");
+    await pagar("Tienda Barata", "40.00");
+    await expect(page.getByText(/Compra aprobada en Tienda Barata por S\/ 40\.00/)).toBeVisible();
+    await expect(page.getByText(/Disponible: S\/ 10\.00/)).toBeVisible();
+
+    const consumos = page.getByRole("list").filter({ hasText: "Tienda Barata" });
+    await expect(consumos.getByRole("listitem")).toHaveCount(3);
+    await expect(consumos.getByRole("listitem").filter({ hasText: "Rechazada" })).toHaveCount(2);
+  });
+});

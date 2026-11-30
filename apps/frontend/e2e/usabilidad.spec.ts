@@ -20,6 +20,7 @@ const PRIVADAS = [
   { nombre: "detalle de cuenta", ruta: () => `/app/cuentas/${cuentas().cuentaPen}`, listo: "Historial de movimientos" },
   { nombre: "transferir", ruta: () => "/app/transferir", listo: "Transferir" },
   { nombre: "convertir", ruta: () => "/app/convertir", listo: "Convertir moneda" },
+  { nombre: "tarjeta", ruta: () => "/app/tarjeta", listo: "Tarjeta de débito virtual" },
   { nombre: "seguridad", ruta: () => "/app/seguridad", listo: "Tu rostro" },
 ];
 
@@ -93,7 +94,7 @@ test.describe("Operabilidad: se puede usar en pantallas pequeñas", () => {
   test("CP-U06 la navegación principal sigue visible en el móvil", async ({ page }) => {
     await page.goto("/app");
     const nav = page.getByRole("navigation", { name: "Principal" });
-    for (const enlace of ["Inicio", "Transferir", "Convertir", "Seguridad"]) {
+    for (const enlace of ["Inicio", "Transferir", "Convertir", "Tarjeta", "Seguridad"]) {
       await expect(nav.getByRole("link", { name: enlace })).toBeVisible();
     }
   });
