@@ -27,6 +27,10 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 # En dev, StrictMode duplica las peticiones de la SPA y las pruebas E2E navegan
 # muy rápido. Los límites de login, registro y transferencias no cambian.
 REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["user"] = "1000/min"
+# Las paginas publicas consultan las tasas en cada carga y las E2E registran un
+# reclamo por corrida: sin esto, repetirlas en la misma hora daria 429.
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["anon"] = "300/min"
+REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["complaint"] = "100/hour"
 
 # Navegable en el browser al desarrollar la API.
 REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = [

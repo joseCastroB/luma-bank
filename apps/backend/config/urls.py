@@ -14,6 +14,8 @@ urlpatterns = [
     path("api/v1/banking/", include("apps.banking.urls")),
     path("api/v1/cards/", include("apps.cards.urls")),
     path("api/v1/loans/", include("apps.loans.urls")),
+    # Sitio institucional: tasas y Libro de Reclamaciones, sin sesión.
+    path("api/v1/public/", include("apps.backoffice.public_urls")),
     # Los JWT solo se emiten en accounts/login/ (rostro o contrasena + TOTP).
     path("api/v1/auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]

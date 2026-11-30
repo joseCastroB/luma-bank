@@ -413,3 +413,43 @@ export const setCardOnlinePurchases = (id: number, enabled: boolean) =>
   apiPost<Card>(`/api/v1/cards/${id}/online-purchases/`, { enabled }, true);
 export const simulatePurchase = (id: number, merchant: string, amount: string, online: boolean) =>
   apiPost<CardPurchase>(`/api/v1/cards/${id}/purchases/`, { merchant, amount, online }, true);
+
+// --- Sitio institucional (sin sesión) ---------------------------------
+
+export interface PublicRates {
+  savings_rates: SavingsRate[];
+  exchange_rate: { buy: string; sell: string; date: string; source: string } | null;
+  fees: {
+    interbank_transfer: string;
+    transfer_max_amount: string;
+    totp_threshold: Record<string, string>;
+    card_default_daily_limit: Record<string, string>;
+    card_max_daily_limit: Record<string, string>;
+  };
+}
+export const getPublicRates = () => apiGet<PublicRates>("/api/v1/public/rates/");
+
+export interface ComplaintPayload {
+  type: "claim" | "complaint";
+  full_name: string;
+  document_type: "dni" | "ce";
+  document_number: string;
+  email: string;
+  phone: string;
+  address: string;
+  product: "savings" | "card" | "transfer" | "online" | "other";
+  amount?: string;
+  detail: string;
+  request: string;
+  accepts_privacy: boolean;
+}
+export interface ComplaintReceipt {
+  code: string;
+  type: string;
+  type_label: string;
+  email: string;
+  created_at: string;
+  due_date: string;
+}
+export const submitComplaint = (payload: ComplaintPayload) =>
+  apiPost<ComplaintReceipt>("/api/v1/public/complaints/", payload);

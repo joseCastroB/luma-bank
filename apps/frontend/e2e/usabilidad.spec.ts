@@ -12,6 +12,12 @@ const PUBLICAS = [
   { nombre: "landing", ruta: "/", listo: "Tu dinero" },
   { nombre: "login", ruta: "/login", listo: "Banca por Internet" },
   { nombre: "registro", ruta: "/registro", listo: "Abrir cuenta" },
+  { nombre: "tasas", ruta: "/tasas", listo: "Lo que ganas y lo que pagas" },
+  { nombre: "nosotros", ruta: "/nosotros", listo: "Un banco que cabe en tu navegador" },
+  { nombre: "preguntas frecuentes", ruta: "/preguntas-frecuentes", listo: "Preguntas frecuentes" },
+  { nombre: "términos", ruta: "/terminos", listo: "Términos y condiciones" },
+  { nombre: "privacidad", ruta: "/privacidad", listo: "Política de privacidad" },
+  { nombre: "libro de reclamaciones", ruta: "/libro-de-reclamaciones", listo: "Libro de Reclamaciones" },
   { nombre: "página 404", ruta: "/no-existe", listo: "Esta página no existe" },
 ];
 

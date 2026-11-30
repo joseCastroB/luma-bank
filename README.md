@@ -81,6 +81,21 @@ Los números de HU son los del backlog (`Historias_de_Usuario_LumaBankv2`).
 - Las transferencias a otros bancos se simulan: se debitan al instante, sin conexión
   real con una cámara de compensación.
 
+### Sitio institucional (HU19 del Gantt)
+
+Páginas públicas, sin sesión: `/tasas` (TREA vigente, tipo de cambio y tarifario,
+leídos de `GET /api/v1/public/rates/`), `/nosotros`, `/preguntas-frecuentes`,
+`/terminos`, `/privacidad` y `/libro-de-reclamaciones`. La landing también muestra
+la TREA vigente (criterio de HU01).
+
+- **Libro de Reclamaciones:** `POST /api/v1/public/complaints/` registra la hoja
+  (código `LR-AAAA-NNNNNN`, plazo de respuesta en días hábiles según
+  `COMPLAINT_RESPONSE_BUSINESS_DAYS`) y envía la constancia por correo. Soporte la
+  responde una sola vez desde el panel; la respuesta sale por correo y queda en la
+  bitácora. Máximo 5 envíos por hora por IP.
+- Todo el sitio aclara que Luma Bank es un proyecto académico y no una entidad
+  supervisada por la SBS.
+
 ### Panel administrativo (HU19, `/admin/`)
 
 Es el admin de Django. Cada persona del equipo interno es `is_staff` y pertenece a
@@ -89,7 +104,7 @@ solos tras cada `migrate` (fuente de verdad: `apps/backoffice/roles.py`).
 
 | Rol | Puede |
 |-----|-------|
-| Operador de soporte | Consultar clientes, cuentas, tarjetas e intentos de login; **proponer** solicitudes |
+| Operador de soporte | Consultar clientes, cuentas, tarjetas e intentos de login; **proponer** solicitudes; **responder** el Libro de Reclamaciones |
 | Supervisor de operaciones | Consultar lo mismo; **aprobar o rechazar** solicitudes |
 | Auditor | Leer la bitácora de auditoría y las solicitudes |
 | Oficial de seguridad | Monitorear alertas e intentos de login; **atender** alertas y **exportar** el reporte CSV |
