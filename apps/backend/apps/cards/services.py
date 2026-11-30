@@ -35,6 +35,7 @@ DECLINE_MESSAGES = {
     "card_frozen": "Tu tarjeta está congelada. Descongélala para volver a usarla.",
     "card_inactive": "La tarjeta no está activa.",
     "card_expired": "La tarjeta está vencida.",
+    "online_purchases_disabled": "Las compras por internet están desactivadas en tu tarjeta.",
     "daily_limit_exceeded": "La compra supera tu límite diario de consumo.",
     "insufficient_funds": "Saldo insuficiente en la cuenta asociada.",
     "account_inactive": "La cuenta asociada a la tarjeta no está activa.",
@@ -126,14 +127,17 @@ def issue_virtual_card(user, *, account_number: str) -> Card:
         )
 
 
+def _require_usable(card: Card) -> None:
+    """Solo una tarjeta activa o congelada por el cliente admite cambios."""
+    if card.status not in (Card.Status.ACTIVE, Card.Status.FROZEN) or is_expired(card):
+        raise BankingError("Esta tarjeta ya no se puede usar.", code="card_inactive", status=409)
+
+
 def set_frozen(user, card_id: int, *, frozen: bool) -> Card:
     """Congela o descongela la tarjeta. Una vencida o cancelada no cambia de estado."""
     with transaction.atomic():
         card = _own_card(user, card_id, lock=True)
-        if card.status not in (Card.Status.ACTIVE, Card.Status.FROZEN) or is_expired(card):
-            raise BankingError(
-                "Esta tarjeta ya no se puede usar.", code="card_inactive", status=409
-            )
+        _require_usable(card)
         card.status = Card.Status.FROZEN if frozen else Card.Status.ACTIVE
         card.save(update_fields=["status"])
         return card
@@ -153,6 +157,16 @@ def set_daily_limit(user, card_id: int, *, limit: Decimal) -> Card:
         return card
 
 
+def set_online_purchases(user, card_id: int, *, enabled: bool) -> Card:
+    """HU16: activa o desactiva las compras por internet de la tarjeta."""
+    with transaction.atomic():
+        card = _own_card(user, card_id, lock=True)
+        _require_usable(card)
+        card.online_purchases_enabled = enabled
+        card.save(update_fields=["online_purchases_enabled"])
+        return card
+
+
 # --- Consumos -------------------------------------------------------------
 
 
@@ -167,26 +181,30 @@ class PurchaseResult:
         return DECLINE_MESSAGES.get(self.reason, "")
 
 
-def _decline_reason(card: Card, amount: Decimal) -> str:
+def _decline_reason(card: Card, amount: Decimal, *, online: bool) -> str:
     if card.status == Card.Status.FROZEN:
         return "card_frozen"
     if card.status != Card.Status.ACTIVE:
         return "card_inactive"
     if is_expired(card):
         return "card_expired"
+    if online and not card.online_purchases_enabled:
+        return "online_purchases_disabled"
     if spent_today(card) + amount > card.daily_limit:
         return "daily_limit_exceeded"
     return ""
 
 
-def authorize_purchase(card: Card, *, merchant: str, amount: Decimal) -> PurchaseResult:
+def authorize_purchase(
+    card: Card, *, merchant: str, amount: Decimal, online: bool = False
+) -> PurchaseResult:
     """
     Autoriza (y liquida en el acto) un consumo con la tarjeta, como lo haría la
     red de pagos. Un rechazo también se registra, para que el cliente lo vea.
     """
     with transaction.atomic():
         card = Card.objects.select_for_update().get(pk=card.pk)
-        reason = _decline_reason(card, amount)
+        reason = _decline_reason(card, amount, online=online)
         tx = None
         if not reason:
             try:
@@ -197,7 +215,10 @@ def authorize_purchase(card: Card, *, merchant: str, amount: Decimal) -> Purchas
                         kind=Transaction.Kind.CARD_PURCHASE,
                         amount=amount,
                         source=account,
-                        concept=f"Compra con tarjeta ****{card.last4} en {merchant}",
+                        concept=(
+                            f"Compra {'por internet' if online else 'con tarjeta'} "
+                            f"****{card.last4} en {merchant}"
+                        ),
                     )
             except BankingError as exc:
                 reason = exc.code or "declined"
@@ -209,6 +230,7 @@ def authorize_purchase(card: Card, *, merchant: str, amount: Decimal) -> Purchas
             merchant=merchant[:120],
             amount=amount,
             currency=card.account.currency,
+            is_online=online,
             status=CardTransaction.Status.SETTLED if approved else CardTransaction.Status.DECLINED,
             authorization_code=secrets.token_hex(3).upper() if approved else None,
             decline_reason=reason,

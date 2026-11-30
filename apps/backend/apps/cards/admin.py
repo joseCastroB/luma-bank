@@ -18,9 +18,10 @@ class CardTransactionAdmin(admin.ModelAdmin):
         "merchant",
         "amount",
         "currency",
+        "is_online",
         "status",
         "decline_reason",
         "created_at",
     )
-    list_filter = ("status", "decline_reason")
+    list_filter = ("status", "is_online", "decline_reason")
     search_fields = ("merchant", "authorization_code", "card__last4")

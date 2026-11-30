@@ -108,6 +108,10 @@ class CardTransaction(models.Model):
     merchant = models.CharField("comercio", max_length=120, db_column="comercio")
     amount = models.DecimalField(max_digits=14, decimal_places=2, db_column="monto")
     currency = models.CharField(max_length=3, default="PEN", db_column="moneda")
+    # Compra por internet (comercio electrónico) o presencial (HU16).
+    is_online = models.BooleanField(
+        "compra por internet", default=False, db_column="compra_internet"
+    )
     status = models.CharField(
         max_length=16, choices=Status.choices, default=Status.AUTHORIZED, db_column="estado"
     )

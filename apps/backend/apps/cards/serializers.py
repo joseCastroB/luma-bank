@@ -20,6 +20,10 @@ class FreezeSerializer(serializers.Serializer):
     frozen = serializers.BooleanField()
 
 
+class OnlinePurchasesSerializer(serializers.Serializer):
+    enabled = serializers.BooleanField()
+
+
 class DailyLimitSerializer(serializers.Serializer):
     daily_limit = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0"), coerce_to_string=False
@@ -28,6 +32,8 @@ class DailyLimitSerializer(serializers.Serializer):
 
 class PurchaseSerializer(_AmountSerializer):
     merchant = serializers.CharField(max_length=120, trim_whitespace=True)
+    # Canal de la compra: por internet (comercio electrónico) o presencial.
+    online = serializers.BooleanField(default=False)
 
 
 def card_payload(card: Card) -> dict:
@@ -61,6 +67,7 @@ def card_transaction_payload(card_tx: CardTransaction) -> dict:
         "merchant": card_tx.merchant,
         "amount": f"{card_tx.amount:.2f}",
         "currency": card_tx.currency,
+        "online": card_tx.is_online,
         "status": card_tx.status,
         "status_label": card_tx.get_status_display(),
         "approved": card_tx.status != CardTransaction.Status.DECLINED,

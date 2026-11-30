@@ -58,6 +58,20 @@ class CardFreezeView(BankingView):
         return Response(serializers.card_payload(card))
 
 
+class CardOnlinePurchasesView(BankingView):
+    def post(self, request, card_id):
+        serializer = serializers.OnlinePurchasesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enabled = serializer.validated_data["enabled"]
+        card = services.set_online_purchases(request.user, card_id, enabled=enabled)
+        _audit_card(
+            request,
+            "card.online_purchases_on" if enabled else "card.online_purchases_off",
+            card,
+        )
+        return Response(serializers.card_payload(card))
+
+
 class CardDailyLimitView(BankingView):
     def put(self, request, card_id):
         serializer = serializers.DailyLimitSerializer(data=request.data)
@@ -119,6 +133,7 @@ class CardPurchasesView(BankingView):
             card,
             amount=str(card_tx.amount),
             currency=card_tx.currency,
+            online=card_tx.is_online,
             reason=result.reason,
         )
         # Un rechazo es una respuesta válida de la red de pagos, no un error de la API.
