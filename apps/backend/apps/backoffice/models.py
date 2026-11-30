@@ -193,3 +193,102 @@ class SecurityAlert(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.pk} {self.get_kind_display()} [{self.get_severity_display()}]"
+
+
+class Complaint(models.Model):
+    """
+    Hoja del Libro de Reclamaciones virtual (sitio institucional).
+
+    Lo registra cualquier persona, sea o no cliente. Soporte lo responde desde
+    el panel; la respuesta se envía por correo y queda en la bitácora.
+    """
+
+    class Type(models.TextChoices):
+        CLAIM = "claim", "reclamo"
+        COMPLAINT = "complaint", "queja"
+
+    class DocumentType(models.TextChoices):
+        DNI = "dni", "DNI"
+        CE = "ce", "carné de extranjería"
+
+    class Product(models.TextChoices):
+        SAVINGS = "savings", "cuenta de ahorro"
+        CARD = "card", "tarjeta de débito virtual"
+        TRANSFER = "transfer", "transferencias y conversiones"
+        ONLINE = "online", "banca por internet"
+        OTHER = "other", "otro"
+
+    class Status(models.TextChoices):
+        RECEIVED = "received", "recibido"
+        ANSWERED = "answered", "respondido"
+
+    code = models.CharField(
+        "código", max_length=20, unique=True, null=True, blank=True, db_column="codigo"
+    )
+    type = models.CharField("tipo", max_length=12, choices=Type.choices, db_column="tipo")
+    full_name = models.CharField("nombre completo", max_length=150, db_column="nombre_completo")
+    document_type = models.CharField(
+        "tipo de documento",
+        max_length=4,
+        choices=DocumentType.choices,
+        default=DocumentType.DNI,
+        db_column="tipo_documento",
+    )
+    document_number = models.CharField(
+        "número de documento", max_length=12, db_column="numero_documento"
+    )
+    email = models.EmailField("correo", db_column="correo")
+    phone = models.CharField(
+        "teléfono", max_length=20, blank=True, default="", db_column="telefono"
+    )
+    address = models.CharField("domicilio", max_length=200, db_column="domicilio")
+    product = models.CharField(
+        "producto o servicio", max_length=12, choices=Product.choices, db_column="producto"
+    )
+    amount = models.DecimalField(
+        "monto reclamado",
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        db_column="monto_reclamado",
+    )
+    detail = models.TextField("detalle", max_length=2000, db_column="detalle")
+    request = models.CharField("pedido", max_length=1000, db_column="pedido")
+    status = models.CharField(
+        "estado",
+        max_length=12,
+        choices=Status.choices,
+        default=Status.RECEIVED,
+        db_column="estado",
+    )
+    due_date = models.DateField("responder a más tardar", db_column="fecha_limite")
+    response = models.TextField(
+        "respuesta", max_length=2000, blank=True, default="", db_column="respuesta"
+    )
+    responded_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="complaints_answered",
+        verbose_name="respondido por",
+        db_column="respondido_por_id",
+    )
+    responded_at = models.DateTimeField(
+        "fecha de respuesta", null=True, blank=True, db_column="fecha_respuesta"
+    )
+    ip_address = models.GenericIPAddressField(null=True, blank=True, db_column="direccion_ip")
+    created_at = models.DateTimeField(
+        "fecha de registro", default=timezone.now, db_column="fecha_registro"
+    )
+
+    class Meta:
+        db_table = "libro_reclamaciones"
+        verbose_name = "hoja de reclamación"
+        verbose_name_plural = "libro de reclamaciones"
+        permissions = [("respond_complaint", "Puede responder reclamos y quejas")]
+        indexes = [models.Index(fields=["status", "due_date"])]
+
+    def __str__(self) -> str:
+        return f"{self.code or 'sin código'} · {self.get_type_display()} de {self.full_name}"

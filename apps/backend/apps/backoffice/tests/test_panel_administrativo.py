@@ -102,6 +102,7 @@ class TestCadaRolVeSoloLoSuyo:
             "Transaction",
             "Card",
             "AdminRequest",
+            "Complaint",
         }
 
     def test_supervisor(self, supervisor):
@@ -112,6 +113,7 @@ class TestCadaRolVeSoloLoSuyo:
             "Transaction",
             "Card",
             "AdminRequest",
+            "Complaint",
         }
 
     def test_auditor(self, auditor):
@@ -121,6 +123,7 @@ class TestCadaRolVeSoloLoSuyo:
             "AuditLog",
             "AdminRequest",
             "SecurityAlert",
+            "Complaint",
         }
 
     def test_oficial_de_seguridad(self, db):

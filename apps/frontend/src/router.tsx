@@ -4,6 +4,11 @@ import { AuthLayout } from "@/routes/AuthLayout";
 import { RequireAuth } from "@/routes/RequireAuth";
 import { AppLayout } from "@/routes/AppLayout";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { NosotrosPage } from "@/features/institucional/NosotrosPage";
+import { PreguntasPage } from "@/features/institucional/PreguntasPage";
+import { PrivacidadPage, TerminosPage } from "@/features/institucional/LegalPages";
+import { ReclamacionesPage } from "@/features/institucional/ReclamacionesPage";
+import { TasasPage } from "@/features/institucional/TasasPage";
 import { RegistroPage } from "@/features/auth/RegistroPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { AppHome } from "@/features/app/AppHome";
@@ -18,7 +23,16 @@ import { NotFoundPage } from "@/features/system/NotFoundPage";
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
-    children: [{ index: true, element: <LandingPage /> }],
+    children: [
+      { index: true, element: <LandingPage /> },
+      // Sitio institucional (HU19 del Gantt).
+      { path: "tasas", element: <TasasPage /> },
+      { path: "nosotros", element: <NosotrosPage /> },
+      { path: "preguntas-frecuentes", element: <PreguntasPage /> },
+      { path: "terminos", element: <TerminosPage /> },
+      { path: "privacidad", element: <PrivacidadPage /> },
+      { path: "libro-de-reclamaciones", element: <ReclamacionesPage /> },
+    ],
   },
   {
     element: <AuthLayout />,

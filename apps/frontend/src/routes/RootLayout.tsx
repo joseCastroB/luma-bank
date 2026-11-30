@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, ScrollRestoration } from "react-router-dom";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 
@@ -10,6 +10,8 @@ export function RootLayout() {
         <Outlet />
       </main>
       <Footer />
+      {/* Cada página institucional empieza arriba; los enlaces /#seccion bajan a su sección. */}
+      <ScrollRestoration />
     </div>
   );
 }

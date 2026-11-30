@@ -26,12 +26,19 @@ SECURITY_OFFICER = "Oficial de seguridad"
 
 ROLES: dict[str, list[str]] = {
     # Atiende al cliente y propone acciones; no puede ejecutarlas.
-    SUPPORT: [*_CONSULTA, "backoffice.view_adminrequest", "backoffice.add_adminrequest"],
+    SUPPORT: [
+        *_CONSULTA,
+        "backoffice.view_adminrequest",
+        "backoffice.add_adminrequest",
+        "backoffice.view_complaint",
+        "backoffice.respond_complaint",
+    ],
     # Revisa lo propuesto y aprueba o rechaza; no propone.
     SUPERVISOR: [
         *_CONSULTA,
         "backoffice.view_adminrequest",
         "backoffice.approve_adminrequest",
+        "backoffice.view_complaint",
     ],
     # Solo lectura de la pista de auditoría y de las solicitudes.
     AUDITOR: [
@@ -40,6 +47,7 @@ ROLES: dict[str, list[str]] = {
         "accounts.view_auditlog",
         "backoffice.view_adminrequest",
         "backoffice.view_securityalert",
+        "backoffice.view_complaint",
     ],
     # Monitorea intentos fallidos y alertas, las atiende y exporta el reporte (HU20).
     SECURITY_OFFICER: [

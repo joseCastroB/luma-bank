@@ -14,8 +14,8 @@ from django.utils.html import format_html
 
 from apps.accounts.services import audit
 
-from . import services
-from .models import AdminRequest, SecurityAlert
+from . import complaints, services
+from .models import AdminRequest, Complaint, SecurityAlert
 
 admin.site.site_header = "Luma Bank · Panel administrativo"
 admin.site.site_title = "Luma Bank · Panel"
@@ -273,3 +273,82 @@ class SecurityAlertAdmin(admin.ModelAdmin):
             ids=[a.pk for a in alerts][:200],
         )
         return response
+
+
+class ComplaintResponseForm(forms.ModelForm):
+    class Meta:
+        model = Complaint
+        fields = ("response",)
+        widgets = {"response": forms.Textarea(attrs={"rows": 6})}
+
+    def clean_response(self):
+        response = self.cleaned_data["response"].strip()
+        if len(response) < 20:
+            raise forms.ValidationError("Escribe una respuesta completa para el cliente.")
+        return response
+
+
+@admin.register(Complaint)
+class ComplaintAdmin(admin.ModelAdmin):
+    """
+    Libro de Reclamaciones: lo llena el público en el sitio. Soporte responde
+    una sola vez (la respuesta se envía por correo); nadie edita lo registrado.
+    """
+
+    form = ComplaintResponseForm
+    list_display = ("code", "type", "full_name", "product", "status", "created_at", "due_date")
+    list_filter = ("status", "type", "product")
+    search_fields = ("code", "full_name", "document_number", "email")
+    date_hierarchy = "created_at"
+    ordering = ("-created_at",)
+    _registered = (
+        "code",
+        "type",
+        "status",
+        "created_at",
+        "due_date",
+        "full_name",
+        "document_type",
+        "document_number",
+        "email",
+        "phone",
+        "address",
+        "product",
+        "amount",
+        "detail",
+        "request",
+    )
+    _answer = ("response", "responded_by", "responded_at")
+
+    def get_fields(self, request, obj=None):
+        return (*self._registered, *self._answer)
+
+    def get_readonly_fields(self, request, obj=None):
+        if (
+            obj is not None
+            and obj.status == Complaint.Status.RECEIVED
+            and self.has_change_permission(request, obj)
+        ):
+            return (*self._registered, "responded_by", "responded_at")
+        return (*self._registered, *self._answer)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        # Responder es el único cambio posible, y solo mientras no tenga respuesta.
+        if not request.user.has_perm("backoffice.respond_complaint"):
+            return False
+        return obj is None or obj.status == Complaint.Status.RECEIVED
+
+    def save_model(self, request, obj, form, change):
+        complaints.respond(obj, response=form.cleaned_data["response"], user=request.user)
+        audit.record(
+            request,
+            "complaint.responded",
+            entity="libro_reclamaciones",
+            entity_id=obj.code,
+        )

@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { Container } from "@/components/ui/Container";
 import { ButtonLink } from "@/components/ui/Button";
 import { CardArt } from "./components/CardArt";
+import { usePublicRates } from "@/features/institucional/data";
+import { currencyName, formatDate } from "@/lib/money";
 
 export function LandingPage() {
   return (
@@ -162,8 +164,35 @@ function Producto() {
             </div>
           ))}
         </div>
+        <TreaVigente />
       </Container>
     </section>
+  );
+}
+
+/** HU01: la TREA vigente se ve sin iniciar sesión. */
+function TreaVigente() {
+  const { rates } = usePublicRates();
+  if (!rates || rates.savings_rates.length === 0) return null;
+  return (
+    <div className="mt-14 flex flex-col gap-6 rounded-3xl border border-cyan/25 bg-white/[0.03] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+      <div>
+        <h3 className="text-lg font-bold text-white">Tu ahorro gana desde el primer día</h3>
+        <p className="mt-1 text-sm text-white/60">Intereses diarios, abonados al cierre de cada mes. Sin comisiones.</p>
+      </div>
+      <dl className="flex flex-wrap gap-8">
+        {rates.savings_rates.map((r) => (
+          <div key={r.currency}>
+            <dt className="text-xs uppercase tracking-wide text-white/50">TREA en {currencyName(r.currency)}</dt>
+            <dd className="text-4xl font-extrabold text-cyan">{r.trea}%</dd>
+            <dd className="text-xs text-white/50">Vigente desde el {formatDate(r.valid_from)}</dd>
+          </div>
+        ))}
+      </dl>
+      <Link to="/tasas" className="text-sm font-semibold text-cyan hover:underline">
+        Ver tasas y tarifario →
+      </Link>
+    </div>
   );
 }
 

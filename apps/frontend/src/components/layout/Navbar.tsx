@@ -5,9 +5,10 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 
 const sections = [
-  { href: "/#hoy", label: "Qué necesitas hoy" },
   { href: "/#producto", label: "Producto" },
-  { href: "/#como-funciona", label: "Cómo funciona" },
+  { href: "/tasas", label: "Tasas" },
+  { href: "/nosotros", label: "Nosotros" },
+  { href: "/preguntas-frecuentes", label: "Ayuda" },
 ];
 
 export function Navbar() {
@@ -22,9 +23,9 @@ export function Navbar() {
 
         <nav className="hidden items-center gap-8 md:flex">
           {sections.map((s) => (
-            <a key={s.href} href={s.href} className="text-sm text-white/60 transition hover:text-white">
+            <Link key={s.href} to={s.href} className="text-sm text-white/60 transition hover:text-white">
               {s.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
@@ -54,14 +55,14 @@ export function Navbar() {
         <div className="border-t border-white/10 md:hidden">
           <Container className="flex flex-col gap-2 py-4">
             {sections.map((s) => (
-              <a
+              <Link
                 key={s.href}
-                href={s.href}
+                to={s.href}
                 className="rounded-lg px-2 py-2 text-white/70 hover:bg-white/5"
                 onClick={() => setOpen(false)}
               >
                 {s.label}
-              </a>
+              </Link>
             ))}
             <NavLink
               to="/login"

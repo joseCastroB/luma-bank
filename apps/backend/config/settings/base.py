@@ -169,6 +169,7 @@ REST_FRAMEWORK = {
         "biometrics": "5/min",
         "card_purchase": "20/min",
         "statement": "10/min",
+        "complaint": "5/hour",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -279,6 +280,9 @@ CARD_MAX_DAILY_LIMIT = {
 }
 # Simulador de compras: permite probar la tarjeta sin una red de pagos real.
 CARD_PURCHASE_SIMULATOR_ENABLED = env.bool("CARD_PURCHASE_SIMULATOR_ENABLED", default=True)
+
+# Libro de Reclamaciones: plazo de respuesta en dias habiles.
+COMPLAINT_RESPONSE_BUSINESS_DAYS = env.int("COMPLAINT_RESPONSE_BUSINESS_DAYS", default=15)
 
 # Alertas de seguridad (HU20): ventana y umbrales de las reglas.
 SECURITY_ALERT_WINDOW_MINUTES = env.int("SECURITY_ALERT_WINDOW_MINUTES", default=15)
