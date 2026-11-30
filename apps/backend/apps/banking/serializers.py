@@ -66,6 +66,27 @@ class HistoryFilterSerializer(serializers.Serializer):
         return attrs
 
 
+class StatementPeriodSerializer(serializers.Serializer):
+    """Periodo del estado de cuenta: ambas fechas, sin futuro y de hasta un año."""
+
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+
+    def validate(self, attrs):
+        from django.utils import timezone
+
+        from .statements import MAX_DAYS
+
+        start, end = attrs["date_from"], attrs["date_to"]
+        if start > end:
+            raise serializers.ValidationError("La fecha inicial no puede ser mayor que la final.")
+        if end > timezone.localdate():
+            raise serializers.ValidationError("El periodo no puede terminar en una fecha futura.")
+        if (end - start).days >= MAX_DAYS:
+            raise serializers.ValidationError("El periodo puede abarcar como máximo un año.")
+        return attrs
+
+
 def _rate_payload(currency: str) -> dict | None:
     rate = current_savings_rate(currency)
     if rate is None:

@@ -166,6 +166,7 @@ REST_FRAMEWORK = {
         "transfer": "20/min",
         "biometrics": "5/min",
         "card_purchase": "20/min",
+        "statement": "10/min",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -190,6 +191,8 @@ SIMPLE_JWT = {
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[FRONTEND_URL])
 CORS_ALLOW_CREDENTIALS = True
+# El SPA lee el nombre de los PDF descargados (estado de cuenta) desde esta cabecera.
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
 # Django 4+ verifica el header Origin en peticiones POST con cookie de sesión.
 # El SPA vive en FRONTEND_URL, así que ese origen debe ser de confianza.

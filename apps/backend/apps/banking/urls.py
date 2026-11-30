@@ -14,6 +14,11 @@ urlpatterns = [
         views.AccountTransactionsView.as_view(),
         name="account-transactions",
     ),
+    path(
+        "accounts/<str:number>/statement/",
+        views.AccountStatementView.as_view(),
+        name="account-statement",
+    ),
     path("transfers/own/", views.OwnTransferView.as_view(), name="transfer-own"),
     path(
         "transfers/third-party/",

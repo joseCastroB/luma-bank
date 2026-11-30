@@ -330,3 +330,27 @@ test.describe("HU16 Control de compras por internet", () => {
     await expect(web).toContainText("Rechazada");
   });
 });
+
+test.describe("HU18 Estado de cuenta en PDF", () => {
+  test("CP-F39 descarga el PDF del periodo elegido", async ({ page }) => {
+    const { cuentaPen } = cuentas();
+    await page.goto(`/app/cuentas/${cuentaPen}`);
+    await expect(page.getByRole("heading", { name: "Estado de cuenta" })).toBeVisible();
+
+    const descarga = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Descargar PDF" }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toMatch(/^estado-cuenta-\d{4}-\d{8}-\d{8}\.pdf$/);
+    expect(archivo.suggestedFilename()).toContain(`estado-cuenta-${cuentaPen.slice(-4)}-`);
+    const ruta = await archivo.path();
+    expect(readFileSync(ruta).subarray(0, 4).toString()).toBe("%PDF");
+    await expect(page.getByText("Listo. Revisa tus descargas.")).toBeVisible();
+  });
+
+  test("CP-F40 no permite un periodo con el inicio después del fin", async ({ page }) => {
+    await page.goto(`/app/cuentas/${cuentas().cuentaPen}`);
+    await page.getByLabel("Inicio del periodo").fill("2026-10-31");
+    await page.getByLabel("Fin del periodo").fill("2026-10-01");
+    await expect(page.getByRole("button", { name: "Descargar PDF" })).toBeDisabled();
+  });
+});
