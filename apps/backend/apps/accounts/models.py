@@ -258,17 +258,35 @@ class Notification(models.Model):
         return f"{self.user_id} [{self.kind}] {self.title}"
 
 
+class AuditLogQuerySet(models.QuerySet):
+    """La bitácora es de solo inserción: ni actualizaciones ni borrados masivos."""
+
+    def update(self, **kwargs):
+        raise PermissionError("La bitácora de auditoría no se puede modificar.")
+
+    def delete(self):
+        raise PermissionError("La bitácora de auditoría no se puede borrar.")
+
+    def bulk_create(self, *args, **kwargs):
+        # Saltaría el encadenamiento de hashes de save().
+        raise PermissionError("Los registros de auditoría se crean uno a uno.")
+
+
 class AuditLog(models.Model):
     """
     Bitácora de acciones sensibles (cambios de datos, bloqueos, operaciones).
 
-    Es de solo inserción. `metadata` no debe contener datos sensibles en claro
-    (contraseñas, tokens, números de tarjeta).
+    Es de solo inserción e inalterable (HU19): cada registro se encadena con el
+    hash del anterior y la base rechaza UPDATE y DELETE con un trigger.
+    `metadata` no debe contener datos sensibles en claro (contraseñas, tokens,
+    números de tarjeta).
     """
 
+    # PROTECT: un usuario con historial no se borra (se desactiva); SET_NULL
+    # reescribiría registros de la bitácora.
     user = models.ForeignKey(
         "accounts.User",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="audit_logs",
@@ -282,9 +300,17 @@ class AuditLog(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True, db_column="direccion_ip")
     metadata = models.JSONField(default=dict, blank=True, db_column="metadatos")
     created_at = models.DateTimeField(default=timezone.now, db_column="fecha_creacion")
+    previous_hash = models.CharField(
+        "hash anterior", max_length=64, editable=False, db_column="hash_anterior"
+    )
+    hash = models.CharField(max_length=64, unique=True, editable=False, db_column="hash")
+
+    objects = AuditLogQuerySet.as_manager()
 
     class Meta:
         db_table = "bitacora_auditoria"
+        verbose_name = "registro de auditoría"
+        verbose_name_plural = "bitácora de auditoría"
         indexes = [
             models.Index(fields=["user", "created_at"]),
             models.Index(fields=["entity", "entity_id"]),
@@ -292,3 +318,24 @@ class AuditLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.action} {self.entity}:{self.entity_id}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise PermissionError("La bitácora de auditoría no se puede modificar.")
+        from django.db import connection, transaction
+
+        from .audit_chain import ADVISORY_LOCK_ID, GENESIS, compute_hash
+
+        # Se guarda la IP tal como la normaliza la base, para que el hash coincida al verificar.
+        self.ip_address = self._meta.get_field("ip_address").get_prep_value(self.ip_address)
+        with transaction.atomic():
+            # Serializa las inserciones: cada registro ve el último hash ya confirmado.
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ADVISORY_LOCK_ID])
+            last = AuditLog.objects.order_by("-pk").values_list("hash", flat=True).first()
+            self.previous_hash = last or GENESIS
+            self.hash = compute_hash(self, self.previous_hash)
+            super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("La bitácora de auditoría no se puede borrar.")

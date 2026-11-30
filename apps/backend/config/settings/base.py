@@ -45,6 +45,8 @@ INSTALLED_APPS = [
     "apps.banking",
     "apps.cards",
     "apps.loans",
+    # Al final: sincroniza sus roles cuando los permisos de las demás apps ya existen.
+    "apps.backoffice",
 ]
 
 MIDDLEWARE = [

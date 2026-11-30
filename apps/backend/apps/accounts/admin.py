@@ -1,9 +1,7 @@
-from django.contrib import admin, messages
+from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from django.utils import timezone
 
 from .models import AuditLog, DniValidationLog, FaceEmbedding, LoginAttempt, Notification, User
-from .services import audit, auth
 
 
 @admin.register(User)
@@ -34,23 +32,39 @@ class LumaUserAdmin(UserAdmin):
             },
         ),
     )
-    # El bloqueo solo se levanta con la acción, que deja registro de auditoría.
+    # El bloqueo solo se levanta con una solicitud aprobada por otra persona (HU19),
+    # que deja registro de auditoría.
     readonly_fields = (
         "totp_secret_encrypted",
         "failed_facial_attempts",
         "failed_login_attempts",
         "locked_until",
     )
-    actions = ["desbloquear_cuentas"]
 
-    @admin.action(description="Desbloquear cuentas seleccionadas", permissions=["change"])
-    def desbloquear_cuentas(self, request, queryset):
-        unlocked = 0
-        for user in queryset.filter(locked_until__gt=timezone.now()):
-            auth.reset_failures(user)
-            audit.record(request, "account.unlock", entity="usuario", entity_id=str(user.pk))
-            unlocked += 1
-        self.message_user(request, f"Cuentas desbloqueadas: {unlocked}.", messages.SUCCESS)
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if request.user.is_superuser or obj is None:
+            return fieldsets
+        # Los roles internos ven datos personales y de seguridad, no credenciales ni permisos.
+        return (
+            (None, {"fields": ("username",)}),
+            ("Datos personales", {"fields": ("first_name", "last_name", "email")}),
+            (
+                "Luma Bank",
+                {
+                    "fields": (
+                        "dni",
+                        "birth_date",
+                        "is_identity_verified",
+                        "is_active",
+                        "failed_facial_attempts",
+                        "failed_login_attempts",
+                        "locked_until",
+                    )
+                },
+            ),
+            ("Fechas", {"fields": ("last_login", "date_joined")}),
+        )
 
 
 @admin.register(LoginAttempt)
@@ -82,6 +96,17 @@ class AuditLogAdmin(admin.ModelAdmin):
     list_display = ("created_at", "action", "user", "entity", "entity_id", "ip_address")
     list_filter = ("action", "entity")
     search_fields = ("action", "entity_id", "user__email")
+    readonly_fields = (
+        "created_at",
+        "action",
+        "user",
+        "entity",
+        "entity_id",
+        "ip_address",
+        "metadata",
+        "previous_hash",
+        "hash",
+    )
 
     def has_add_permission(self, request):
         return False

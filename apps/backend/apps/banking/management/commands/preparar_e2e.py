@@ -13,6 +13,8 @@ from django.utils import timezone
 
 from apps.accounts.models import Notification
 from apps.accounts.services import crypto
+from apps.backoffice import roles
+from apps.backoffice.models import AdminRequest
 from apps.banking.models import Account, ExchangeRate, SavingsRate, Transaction
 from apps.banking.services import current_savings_rate, open_account, settle
 from apps.cards.models import Card, CardTransaction
@@ -26,6 +28,14 @@ CLIENTES = {
     "e2e@lumabank.test": "90000001",
     "e2e.destino@lumabank.test": "90000002",
     "e2e.bloqueado@lumabank.test": "90000003",
+    # Solo para la E2E del panel: el desbloqueo no debe tocar al de las pruebas de login.
+    "e2e.panel@lumabank.test": "90000004",
+}
+# Personal interno, uno por rol (HU19).
+PERSONAL = {
+    "e2e.soporte@lumabank.test": roles.SUPPORT,
+    "e2e.supervisor@lumabank.test": roles.SUPERVISOR,
+    "e2e.auditor@lumabank.test": roles.AUDITOR,
 }
 # Más de 20 movimientos para que el historial tenga una segunda página.
 DEPOSITOS = 25
@@ -41,7 +51,8 @@ class Command(BaseCommand):
             raise CommandError("Este comando solo funciona en desarrollo.")
 
         with transaction.atomic():
-            # Las tarjetas y sus consumos protegen a cuentas y transacciones: van primero.
+            # Las solicitudes, tarjetas y consumos protegen a cuentas y transacciones: van primero.
+            AdminRequest.objects.filter(client__email__in=CLIENTES).delete()
             Notification.objects.filter(user__email__in=CLIENTES).delete()
             CardTransaction.objects.filter(card__user__email__in=CLIENTES).delete()
             Card.objects.filter(user__email__in=CLIENTES).delete()
@@ -56,6 +67,11 @@ class Command(BaseCommand):
             bloqueado = _cliente("e2e.bloqueado@lumabank.test")
             bloqueado.locked_until = timezone.now() + timedelta(hours=1)
             bloqueado.save(update_fields=["locked_until"])
+            panel = _cliente("e2e.panel@lumabank.test")
+            panel.locked_until = timezone.now() + timedelta(hours=1)
+            panel.save(update_fields=["locked_until"])
+            for correo, rol in PERSONAL.items():
+                _personal(correo, rol)
 
             _publicar_tasas()
 
@@ -97,6 +113,7 @@ def _cliente(correo: str) -> User:
     )
     cliente.first_name = "Prueba"
     cliente.last_name = "E2E"
+    cliente.is_active = True
     cliente.is_identity_verified = True
     cliente.totp_secret_encrypted = crypto.encrypt_secret(SECRETO_TOTP)
     cliente.failed_login_attempts = 0
@@ -118,3 +135,16 @@ def _publicar_tasas() -> None:
         ExchangeRate.objects.create(
             date=hoy, buy=Decimal("3.4000"), sell=Decimal("3.5000"), source="E2E"
         )
+
+
+def _personal(correo: str, rol: str) -> User:
+    from django.contrib.auth.models import Group
+
+    persona, _ = User.objects.get_or_create(email=correo, defaults={"username": correo})
+    persona.is_staff = True
+    persona.is_superuser = False
+    persona.is_active = True
+    persona.set_password(CLAVE)
+    persona.save()
+    persona.groups.set([Group.objects.get(name=rol)])
+    return persona

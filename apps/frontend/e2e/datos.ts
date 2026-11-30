@@ -8,6 +8,12 @@ export const ARCHIVO_CUENTAS = "../../e2e-resultados/cuentas.json";
 
 export const CLIENTE = "e2e@lumabank.test";
 export const CLIENTE_BLOQUEADO = "e2e.bloqueado@lumabank.test";
+export const CLIENTE_PANEL = "e2e.panel@lumabank.test";
+export const SOPORTE = "e2e.soporte@lumabank.test";
+export const SUPERVISOR = "e2e.supervisor@lumabank.test";
+export const AUDITOR = "e2e.auditor@lumabank.test";
+/** El panel administrativo es el admin de Django, servido por el backend. */
+export const PANEL_URL = `${process.env.E2E_API_URL ?? "http://localhost:8000"}/admin/`;
 export const CLAVE = "E2e-Clave-Segura-2026";
 const SECRETO_TOTP = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
