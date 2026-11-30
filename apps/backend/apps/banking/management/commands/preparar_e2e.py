@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.accounts.models import Notification
 from apps.accounts.services import crypto
 from apps.backoffice import roles
-from apps.backoffice.models import AdminRequest
+from apps.backoffice.models import AdminRequest, SecurityAlert
 from apps.banking.models import Account, ExchangeRate, SavingsRate, Transaction
 from apps.banking.services import current_savings_rate, open_account, settle
 from apps.cards.models import Card, CardTransaction
@@ -30,12 +30,15 @@ CLIENTES = {
     "e2e.bloqueado@lumabank.test": "90000003",
     # Solo para la E2E del panel: el desbloqueo no debe tocar al de las pruebas de login.
     "e2e.panel@lumabank.test": "90000004",
+    # Solo para la E2E de alertas: sus intentos fallidos no bloquean a los demás.
+    "e2e.alerta@lumabank.test": "90000005",
 }
 # Personal interno, uno por rol (HU19).
 PERSONAL = {
     "e2e.soporte@lumabank.test": roles.SUPPORT,
     "e2e.supervisor@lumabank.test": roles.SUPERVISOR,
     "e2e.auditor@lumabank.test": roles.AUDITOR,
+    "e2e.seguridad@lumabank.test": roles.SECURITY_OFFICER,
 }
 # Más de 20 movimientos para que el historial tenga una segunda página.
 DEPOSITOS = 25
@@ -53,6 +56,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             # Las solicitudes, tarjetas y consumos protegen a cuentas y transacciones: van primero.
             AdminRequest.objects.filter(client__email__in=CLIENTES).delete()
+            SecurityAlert.objects.filter(user__email__in=CLIENTES).delete()
             Notification.objects.filter(user__email__in=CLIENTES).delete()
             CardTransaction.objects.filter(card__user__email__in=CLIENTES).delete()
             Card.objects.filter(user__email__in=CLIENTES).delete()
@@ -70,6 +74,7 @@ class Command(BaseCommand):
             panel = _cliente("e2e.panel@lumabank.test")
             panel.locked_until = timezone.now() + timedelta(hours=1)
             panel.save(update_fields=["locked_until"])
+            _cliente("e2e.alerta@lumabank.test")
             for correo, rol in PERSONAL.items():
                 _personal(correo, rol)
 

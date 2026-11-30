@@ -92,6 +92,7 @@ solos tras cada `migrate` (fuente de verdad: `apps/backoffice/roles.py`).
 | Operador de soporte | Consultar clientes, cuentas, tarjetas e intentos de login; **proponer** solicitudes |
 | Supervisor de operaciones | Consultar lo mismo; **aprobar o rechazar** solicitudes |
 | Auditor | Leer la bitácora de auditoría y las solicitudes |
+| Oficial de seguridad | Monitorear alertas e intentos de login; **atender** alertas y **exportar** el reporte CSV |
 
 - **Cuatro ojos:** desbloquear acceso, desactivar o reactivar un cliente, congelar o
   reactivar una cuenta y bloquear una tarjeta son *solicitudes*: solo se ejecutan
@@ -101,9 +102,14 @@ solos tras cada `migrate` (fuente de verdad: `apps/backoffice/roles.py`).
   anterior y un trigger de Postgres rechaza `UPDATE` y `DELETE`. Los cambios hechos
   en el panel también se copian a la bitácora. Para comprobar que nadie la alteró:
   `python manage.py verificar_bitacora`.
+- **Alertas de seguridad (HU20):** cada intento de login pasa por reglas que
+  generan alertas: prueba de vida fallida (posible suplantación), rostro que no
+  coincide 3 veces en 15 minutos, cuenta bloqueada y muchos fallos desde una IP.
+  Los repetidos suman ocurrencias a la alerta abierta; las graves se avisan por
+  correo a los oficiales. Umbrales en `SECURITY_*` (`config/settings/base.py`).
 - Para crear a alguien del equipo: con el superusuario, en *Usuarios*, marca
   "Es staff" y asígnale el grupo de su rol.
-- En desarrollo, `preparar_e2e` crea `e2e.soporte`, `e2e.supervisor` y `e2e.auditor`
+- En desarrollo, `preparar_e2e` crea `e2e.soporte`, `e2e.supervisor`, `e2e.auditor` y `e2e.seguridad`
   (`@lumabank.test`, contraseña de `apps/frontend/e2e/datos.ts`).
 
 ---

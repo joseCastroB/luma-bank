@@ -1,4 +1,4 @@
-"""Copia cada cambio hecho desde el panel a la bitácora inalterable (HU19)."""
+"""Señales del panel: copia a la bitácora (HU19) y reglas de alertas (HU20)."""
 
 from __future__ import annotations
 
@@ -23,3 +23,11 @@ def mirror_admin_log(sender, instance, created, **kwargs) -> None:
             "change": instance.get_change_message()[:500],
         },
     )
+
+
+def evaluate_login_attempt(sender, instance, created, **kwargs) -> None:
+    if not created:
+        return
+    from . import alerts
+
+    alerts.evaluate(instance)

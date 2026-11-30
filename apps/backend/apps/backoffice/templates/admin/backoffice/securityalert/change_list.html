@@ -1,0 +1,18 @@
+{% extends "admin/change_list.html" %}
+
+{% block content_title %}
+  <h1>Monitoreo de alertas de seguridad</h1>
+  {% if alert_summary %}
+    <ul class="luma-alert-summary" aria-label="Resumen de alertas">
+      <li><strong style="color:#b42318">{{ alert_summary.open_high }}</strong> abiertas de severidad alta</li>
+      <li><strong style="color:#b54708">{{ alert_summary.open_medium }}</strong> abiertas de severidad media</li>
+      <li><strong>{{ alert_summary.spoofing_open }}</strong> posibles suplantaciones sin atender</li>
+      <li><strong>{{ alert_summary.last_24h }}</strong> con actividad en las últimas 24 horas</li>
+    </ul>
+    <style>
+      .luma-alert-summary { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; }
+      .luma-alert-summary li { list-style: none; border: 1px solid var(--hairline-color); border-radius: 6px; padding: 8px 12px; margin: 0; }
+      .luma-alert-summary strong { font-size: 1.3em; margin-right: 4px; }
+    </style>
+  {% endif %}
+{% endblock %}
