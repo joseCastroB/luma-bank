@@ -53,6 +53,29 @@ class TestRoles:
             }
             assert asignados == set(permisos)
 
+    def test_una_base_con_content_types_viejos_no_rompe_la_sincronizacion(self):
+        """Pasó en Supabase: un modelo ya renombrado dejó otro permiso `view_user` en accounts."""
+        from django.contrib.auth.models import Permission
+        from django.contrib.contenttypes.models import ContentType
+
+        viejo = ContentType.objects.create(app_label="accounts", model="usuario_antiguo")
+        Permission.objects.create(content_type=viejo, codename="view_user", name="viejo")
+
+        roles.sync_roles()
+
+        grupo = Group.objects.get(name=roles.SUPPORT)
+        ver_usuarios = grupo.permissions.get(codename="view_user")
+        assert ver_usuarios.content_type.model == "user"
+
+    def test_un_permiso_inexistente_no_deja_roles_a_medias(self, monkeypatch):
+        from django.contrib.auth.models import Permission
+
+        Group.objects.all().delete()
+        monkeypatch.setitem(roles.ROLES, "Rol roto", ["accounts.view_no_existe"])
+        with pytest.raises(Permission.DoesNotExist):
+            roles.sync_roles()
+        assert not Group.objects.exists()
+
     def test_la_sincronizacion_quita_permisos_de_mas(self):
         from django.contrib.auth.models import Permission
 
