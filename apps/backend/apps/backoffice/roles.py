@@ -9,6 +9,7 @@ esta lista es la fuente de verdad: lo que no esté aquí se le quita al grupo.
 from __future__ import annotations
 
 from django.contrib.auth.models import Group, Permission
+from django.db import transaction
 
 _CONSULTA = [
     "accounts.view_user",
@@ -42,14 +43,24 @@ ROLES: dict[str, list[str]] = {
 
 
 def _permission(label: str) -> Permission:
+    """
+    `app.accion_modelo` → el permiso de ese modelo exacto. Una base con historia
+    conserva content types de modelos ya renombrados o borrados, que pueden
+    repetir el codename dentro de la misma app; (app, modelo) sí es único.
+    """
     app_label, codename = label.split(".")
-    return Permission.objects.get(content_type__app_label=app_label, codename=codename)
+    model = codename.split("_", 1)[1]
+    return Permission.objects.get(
+        content_type__app_label=app_label, content_type__model=model, codename=codename
+    )
 
 
 def sync_roles() -> None:
-    for name, permissions in ROLES.items():
-        group, _ = Group.objects.get_or_create(name=name)
-        group.permissions.set([_permission(label) for label in permissions])
+    # Todo o nada: un permiso que no se encuentre no deja roles a medias.
+    with transaction.atomic():
+        for name, permissions in ROLES.items():
+            group, _ = Group.objects.get_or_create(name=name)
+            group.permissions.set([_permission(label) for label in permissions])
 
 
 def sync_roles_signal(sender, **kwargs) -> None:

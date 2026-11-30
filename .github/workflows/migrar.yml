@@ -2,12 +2,15 @@ name: Migrar base de produccion
 
 # Aplica las migraciones de Django en Supabase. Render despliega el codigo nuevo
 # pero no ejecuta `migrate`: sin este paso, el codigo puede pedir columnas que la
-# base aun no tiene (paso con HU15-HU17). `migrate` sin pendientes no hace nada.
+# base aun no tiene (paso con HU15-HU17). `migrate` sin pendientes no hace nada,
+# pero igual sincroniza los roles del panel (HU19) y verifica la bitacora.
 on:
   push:
     branches: [main]
     paths:
       - "apps/backend/apps/*/migrations/**"
+      # Los roles se sincronizan al final de `migrate`.
+      - "apps/backend/apps/backoffice/roles.py"
   workflow_dispatch:
 
 concurrency:
@@ -47,3 +50,5 @@ jobs:
         run: python manage.py migrate --noinput
       - name: Comprobar que no quede ninguna
         run: python manage.py migrate --check
+      - name: Verificar la cadena de la bitácora de auditoría
+        run: python manage.py verificar_bitacora
