@@ -14,6 +14,7 @@ import socket
 import time
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 from email.header import decode_header, make_header
 from types import SimpleNamespace
 
@@ -22,16 +23,18 @@ import requests
 from aiosmtpd.controller import Controller
 from botocore.exceptions import ClientError
 from django.conf import settings as django_settings
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
 from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework.test import APIClient
 
-from apps.accounts.models import FaceEmbedding
+from apps.accounts.models import FaceEmbedding, Notification
 from apps.accounts.services import crypto, face_store, identity, security_mail
 from apps.banking import exchange_rates
 from apps.banking.models import ExchangeRate
+from apps.banking.services import open_account
 
 DESCRIPTOR = [round(0.01 * i - 0.6, 4) for i in range(128)]
 CLAVE = "Clave-Segura-2026"
@@ -249,6 +252,44 @@ class TestSmtpReal:
         settings.EMAIL_PORT = _puerto_libre()
         settings.EMAIL_USE_TLS = False
         security_mail.notify_account_locked(_cliente_bloqueado())
+
+    @pytest.mark.django_db
+    def test_hu17_la_operacion_llega_por_smtp_en_menos_de_un_minuto(
+        self, smtp, django_capture_on_commit_callbacks
+    ):
+        cliente = get_user_model().objects.create_user(
+            username="ope@lumabank.test",
+            email="ope@lumabank.test",
+            password=CLAVE,
+            first_name="Ana",
+            is_identity_verified=True,
+        )
+        origen, destino = open_account(cliente), open_account(cliente)
+        origen.balance = Decimal("500.00")
+        origen.save(update_fields=["balance"])
+        api = APIClient()
+        api.force_authenticate(cliente)
+
+        inicio = time.monotonic()
+        with django_capture_on_commit_callbacks(execute=True):
+            resp = api.post(
+                reverse("banking:transfer-own"),
+                {
+                    "source_number": origen.number,
+                    "destination_number": destino.number,
+                    "amount": "120.00",
+                },
+                format="json",
+            )
+        assert resp.status_code == 201
+        assert time.monotonic() - inicio < 60
+
+        [recibido] = smtp.mensajes
+        assert recibido.rcpt_tos == ["ope@lumabank.test"]
+        mensaje = email.message_from_bytes(recibido.content)
+        asunto = str(make_header(decode_header(mensaje["Subject"])))
+        assert asunto == "Luma Bank: Transferiste S/ 120.00 entre tus cuentas"
+        assert Notification.objects.get(user=cliente).emailed_at is not None
 
 
 @pytest.mark.externo

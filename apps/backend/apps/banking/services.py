@@ -20,7 +20,7 @@ from django.utils import timezone
 
 from apps.accounts.services import auth
 
-from . import exchange_rates
+from . import exchange_rates, notifications
 from .models import Account, ExchangeRate, SavingsRate, Transaction
 
 logger = logging.getLogger("luma.banking")
@@ -144,8 +144,13 @@ def settle(
     concept: str = "",
     rate: Decimal | None = None,
     external: dict | None = None,
+    notify: bool = True,
 ) -> Transaction:
-    """Aplica saldos y registra la operación. Las cuentas ya deben estar bloqueadas."""
+    """
+    Aplica saldos y registra la operación. Las cuentas ya deben estar bloqueadas.
+
+    Con `notify`, cada cliente involucrado recibe su aviso por correo (HU17).
+    """
     for account in (source, destination):
         if account is not None and account.status != Account.Status.ACTIVE:
             raise BankingError(
@@ -169,7 +174,7 @@ def settle(
         destination.save(update_fields=["balance"])
 
     is_conversion = rate is not None
-    return Transaction.objects.create(
+    tx = Transaction.objects.create(
         operation_code=generate_operation_code(),
         kind=kind,
         source_account=source,
@@ -187,6 +192,9 @@ def settle(
         completed_at=timezone.now(),
         **(external or {}),
     )
+    if notify:
+        notifications.record_operation(tx)
+    return tx
 
 
 def _lock(*accounts: Account) -> list[Account]:

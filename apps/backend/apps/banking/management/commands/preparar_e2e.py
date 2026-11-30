@@ -11,6 +11,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.models import Notification
 from apps.accounts.services import crypto
 from apps.banking.models import Account, ExchangeRate, SavingsRate, Transaction
 from apps.banking.services import current_savings_rate, open_account, settle
@@ -41,6 +42,7 @@ class Command(BaseCommand):
 
         with transaction.atomic():
             # Las tarjetas y sus consumos protegen a cuentas y transacciones: van primero.
+            Notification.objects.filter(user__email__in=CLIENTES).delete()
             CardTransaction.objects.filter(card__user__email__in=CLIENTES).delete()
             Card.objects.filter(user__email__in=CLIENTES).delete()
             cuentas = Account.objects.filter(user__email__in=CLIENTES)
@@ -66,12 +68,14 @@ class Command(BaseCommand):
                     amount=MONTO_DEPOSITO,
                     destination=pen,
                     concept="Depósito de prueba",
+                    notify=False,
                 )
             settle(
                 kind=Transaction.Kind.DEPOSIT,
                 amount=SALDO_USD,
                 destination=usd,
                 concept="Depósito de prueba",
+                notify=False,
             )
             ajena = open_account(destino)
 

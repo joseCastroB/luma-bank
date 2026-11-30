@@ -2,7 +2,7 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.utils import timezone
 
-from .models import AuditLog, DniValidationLog, FaceEmbedding, LoginAttempt, User
+from .models import AuditLog, DniValidationLog, FaceEmbedding, LoginAttempt, Notification, User
 from .services import audit, auth
 
 
@@ -91,3 +91,11 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ("title", "user", "kind", "created_at", "emailed_at", "read_at")
+    list_filter = ("kind",)
+    search_fields = ("title", "user__email", "transaction__operation_code")
+    readonly_fields = ("created_at", "emailed_at")
