@@ -3,7 +3,15 @@ import { Link, useParams } from "react-router-dom";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
-import { ApiError, getAccount, getMovements, type Account, type Movement, type Paginated } from "@/lib/api";
+import {
+  ApiError,
+  downloadStatement,
+  getAccount,
+  getMovements,
+  type Account,
+  type Movement,
+  type Paginated,
+} from "@/lib/api";
 import { capitalize, currencyName, formatDate, formatDateTime, formatMoney } from "@/lib/money";
 import { ReceiptButton } from "./ReceiptButton";
 
@@ -71,10 +79,89 @@ export function AccountDetailPage() {
               )}
             </dl>
           </section>
+          <StatementPanel number={number} />
           <MovementHistory number={number} />
         </>
       )}
     </>
+  );
+}
+
+/** Fecha local en AAAA-MM-DD (toISOString daría la fecha en UTC). */
+function isoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** HU18: descarga del estado de cuenta en PDF; por defecto, el mes en curso. */
+function StatementPanel({ number }: { number: string }) {
+  const today = new Date();
+  const [period, setPeriod] = useState({
+    date_from: isoDate(new Date(today.getFullYear(), today.getMonth(), 1)),
+    date_to: isoDate(today),
+  });
+  const [state, setState] = useState<"idle" | "loading" | "done">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const invalid = !period.date_from || !period.date_to || period.date_from > period.date_to;
+
+  async function download(e: React.FormEvent) {
+    e.preventDefault();
+    if (invalid) return;
+    setState("loading");
+    setError(null);
+    try {
+      await downloadStatement(number, period.date_from, period.date_to);
+      setState("done");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo generar el estado de cuenta.");
+      setState("idle");
+    }
+  }
+
+  return (
+    <section className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <h2 className="text-lg font-semibold text-white">Estado de cuenta</h2>
+      <p className="mt-1 text-sm text-white/60">
+        Descárgalo en PDF con tus datos, los movimientos del periodo y el saldo final.
+      </p>
+      <form onSubmit={download} className="mt-4 flex flex-wrap items-end gap-3">
+        <TextField
+          label="Inicio del periodo"
+          type="date"
+          value={period.date_from}
+          max={period.date_to || isoDate(today)}
+          onChange={(e) => {
+            setState("idle");
+            setPeriod({ ...period, date_from: e.target.value });
+          }}
+        />
+        <TextField
+          label="Fin del periodo"
+          type="date"
+          value={period.date_to}
+          min={period.date_from}
+          max={isoDate(today)}
+          onChange={(e) => {
+            setState("idle");
+            setPeriod({ ...period, date_to: e.target.value });
+          }}
+        />
+        <Button type="submit" disabled={invalid || state === "loading"}>
+          {state === "loading" ? "Generando…" : "Descargar PDF"}
+        </Button>
+      </form>
+      {state === "done" && (
+        <div className="mt-3">
+          <Alert tone="success">Listo. Revisa tus descargas.</Alert>
+        </div>
+      )}
+      {error && (
+        <div className="mt-3">
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
+    </section>
   );
 }
 

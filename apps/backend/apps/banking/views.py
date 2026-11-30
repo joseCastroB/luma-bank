@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.services import audit
 
-from . import exchange_rates, receipts, serializers, services
+from . import exchange_rates, receipts, serializers, services, statements
 from .models import Account, Transaction
 
 
@@ -102,6 +102,34 @@ class AccountTransactionsView(BankingView):
         return paginator.get_paginated_response(
             [serializers.transaction_for_account(tx, account) for tx in page]
         )
+
+
+class AccountStatementView(BankingView):
+    """HU18: estado de cuenta en PDF del periodo elegido, con los datos del cliente."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "statement"
+
+    def get(self, request, number):
+        account = get_object_or_404(Account, user=request.user, number=number)
+        period = serializers.StatementPeriodSerializer(data=request.query_params)
+        period.is_valid(raise_exception=True)
+        start, end = period.validated_data["date_from"], period.validated_data["date_to"]
+
+        statement = statements.build_statement(account, start=start, end=end)
+        pdf = statements.render_statement(statement, request.user)
+        audit.record(
+            request,
+            "account.statement",
+            entity="cuenta",
+            entity_id=str(account.pk),
+            date_from=start.isoformat(),
+            date_to=end.isoformat(),
+        )
+        filename = f"estado-cuenta-{account.number[-4:]}-{start:%Y%m%d}-{end:%Y%m%d}.pdf"
+        response = HttpResponse(pdf, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class OwnTransferView(TransferView):

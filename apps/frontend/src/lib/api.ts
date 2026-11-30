@@ -335,15 +335,33 @@ export function getExchangeQuote(amount: string, fromCurrency: string, toCurrenc
   return apiGet<ExchangeQuote>(`/api/v1/banking/exchange/quote/?${params}`, true);
 }
 
+function saveFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function downloadReceipt(code: string): Promise<void> {
   const res = await send("GET", `/api/v1/banking/transactions/${code}/receipt/`, undefined, true);
   if (!res.ok) throw new ApiError(res.status, null);
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `comprobante-${code}.pdf`;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveFile(await res.blob(), `comprobante-${code}.pdf`);
+}
+
+/** HU18: estado de cuenta en PDF del periodo (fechas AAAA-MM-DD). */
+export async function downloadStatement(number: string, dateFrom: string, dateTo: string): Promise<void> {
+  const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+  const res = await send("GET", `/api/v1/banking/accounts/${number}/statement/?${params}`, undefined, true);
+  if (!res.ok) {
+    // Los errores de validación llegan en JSON; otros (p. ej. 500) pueden no serlo.
+    const payload: unknown = await res.json().catch(() => null);
+    throw new ApiError(res.status, payload);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `estado-cuenta-${number.slice(-4)}.pdf`;
+  saveFile(await res.blob(), filename);
 }
 
 // --- HU15: tarjeta de débito virtual --------------------------------
