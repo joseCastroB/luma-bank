@@ -10,6 +10,7 @@ import {
   issueCard,
   setCardDailyLimit,
   setCardFrozen,
+  setCardOnlinePurchases,
   simulatePurchase,
   type Card,
   type CardPurchase,
@@ -131,6 +132,7 @@ function CardDetail({ card, onChange }: { card: Card; onChange: (card: Card) => 
         <VirtualCard card={card} />
         <div className="flex flex-col gap-4">
           <FreezePanel card={card} disabled={!usable} onChange={onChange} />
+          <OnlinePurchasesPanel card={card} disabled={!usable} onChange={onChange} />
           <p className="text-xs text-white/50">
             Asociada a tu cuenta {maskAccount(card.account_number)}. Los consumos se descuentan de su saldo.
           </p>
@@ -253,6 +255,77 @@ function FreezePanel({
   );
 }
 
+/** HU16: interruptor de compras por internet. No afecta las compras presenciales. */
+function OnlinePurchasesPanel({
+  card,
+  disabled,
+  onChange,
+}: {
+  card: Card;
+  disabled: boolean;
+  onChange: (card: Card) => void;
+}) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const enabled = card.online_purchases_enabled;
+
+  async function toggle() {
+    setSending(true);
+    setError(null);
+    try {
+      onChange(await setCardOnlinePurchases(card.id, !enabled));
+    } catch (err) {
+      setError(errorText(err, "No se pudo cambiar la configuración."));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="online-title" className="text-lg font-semibold text-white">
+            Compras por internet
+          </h2>
+          <p id="online-desc" className="mt-1 text-sm text-white/60">
+            {enabled
+              ? "Activadas. Desactívalas si no compras en línea para reducir el riesgo de fraude."
+              : "Desactivadas: rechazaremos toda compra en línea. Las compras presenciales siguen funcionando."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-labelledby="online-title"
+          aria-describedby="online-desc"
+          onClick={toggle}
+          disabled={disabled || sending}
+          className={
+            "relative mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition " +
+            "disabled:cursor-not-allowed disabled:opacity-50 " +
+            (enabled ? "border-cyan bg-cyan" : "border-white/25 bg-white/10")
+          }
+        >
+          <span
+            aria-hidden
+            className={
+              "inline-block h-5 w-5 rounded-full shadow transition-transform " +
+              (enabled ? "translate-x-6 bg-ink" : "translate-x-1 bg-white/80")
+            }
+          />
+        </button>
+      </div>
+      {error && (
+        <div className="mt-3">
+          <Alert tone="error">{error}</Alert>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function DailyLimitPanel({
   card,
   disabled,
@@ -361,6 +434,7 @@ function DailyLimitPanel({
 function PurchaseSimulator({ card, onDone }: { card: Card; onDone: () => Promise<void> }) {
   const [merchant, setMerchant] = useState("");
   const [amount, setAmount] = useState("");
+  const [channel, setChannel] = useState<"in_store" | "online">("in_store");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CardPurchase | null>(null);
@@ -372,7 +446,7 @@ function PurchaseSimulator({ card, onDone }: { card: Card; onDone: () => Promise
     setError(null);
     setResult(null);
     try {
-      setResult(await simulatePurchase(card.id, merchant.trim(), amount));
+      setResult(await simulatePurchase(card.id, merchant.trim(), amount, channel === "online"));
       setAmount("");
       await onDone();
     } catch (err) {
@@ -388,7 +462,10 @@ function PurchaseSimulator({ card, onDone }: { card: Card; onDone: () => Promise
       <p className="mt-1 text-sm text-white/60">
         Prueba tu tarjeta como si pagaras en un comercio. Si se aprueba, el monto se descuenta de tu cuenta.
       </p>
-      <form className="mt-4 grid gap-4 sm:grid-cols-[1fr_10rem_auto] sm:items-start" onSubmit={submit}>
+      <form
+        className="mt-4 grid gap-4 sm:grid-cols-[1fr_9rem_9rem_auto] sm:items-start"
+        onSubmit={submit}
+      >
         <TextField
           label="Comercio"
           value={merchant}
@@ -403,6 +480,14 @@ function PurchaseSimulator({ card, onDone }: { card: Card; onDone: () => Promise
           placeholder="0.00"
           onChange={(e) => setAmount(e.target.value.replace(",", "."))}
         />
+        <SelectField
+          label="Canal"
+          value={channel}
+          onChange={(e) => setChannel(e.target.value as "in_store" | "online")}
+        >
+          <option value="in_store">Presencial</option>
+          <option value="online">Por internet</option>
+        </SelectField>
         <Button
           type="submit"
           variant="secondary"
@@ -447,6 +532,7 @@ function PurchaseList({ purchases }: { purchases: CardPurchase[] | null }) {
                 <p className="truncate font-medium text-white">{p.merchant}</p>
                 <p className="text-xs text-white/50">
                   {formatDateTime(p.created_at)}
+                  {p.online && <> · Por internet</>}
                   {!p.approved && p.decline_message && <> · {p.decline_message}</>}
                 </p>
               </div>

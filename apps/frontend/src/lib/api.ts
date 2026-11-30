@@ -372,6 +372,7 @@ export interface CardPurchase {
   merchant: string;
   amount: string;
   currency: string;
+  online: boolean;
   status: string;
   status_label: string;
   approved: boolean;
@@ -390,5 +391,7 @@ export const setCardDailyLimit = (id: number, dailyLimit: string) =>
   apiPut<Card>(`/api/v1/cards/${id}/daily-limit/`, { daily_limit: dailyLimit }, true);
 export const getCardPurchases = (id: number) =>
   apiGet<{ purchases: CardPurchase[] }>(`/api/v1/cards/${id}/purchases/`, true);
-export const simulatePurchase = (id: number, merchant: string, amount: string) =>
-  apiPost<CardPurchase>(`/api/v1/cards/${id}/purchases/`, { merchant, amount }, true);
+export const setCardOnlinePurchases = (id: number, enabled: boolean) =>
+  apiPost<Card>(`/api/v1/cards/${id}/online-purchases/`, { enabled }, true);
+export const simulatePurchase = (id: number, merchant: string, amount: string, online: boolean) =>
+  apiPost<CardPurchase>(`/api/v1/cards/${id}/purchases/`, { merchant, amount, online }, true);

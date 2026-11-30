@@ -298,3 +298,35 @@ test.describe("HU15 Tarjeta de débito virtual", () => {
     await expect(consumos.getByRole("listitem").filter({ hasText: "Rechazada" })).toHaveCount(2);
   });
 });
+
+test.describe("HU16 Control de compras por internet", () => {
+  test("CP-F38 desactivadas rechaza las compras en línea y no las presenciales", async ({ page }) => {
+    const { cuentaUsd } = cuentas();
+    await page.goto("/app/tarjeta");
+    await page.getByLabel("Cuenta asociada").selectOption(cuentaUsd);
+    await page.getByRole("button", { name: "Solicitar tarjeta" }).click();
+    await expect(page.getByText(/Débito virtual · dólares/)).toBeVisible();
+
+    const interruptor = page.getByRole("switch", { name: "Compras por internet" });
+    await expect(interruptor).toHaveAttribute("aria-checked", "true");
+    await interruptor.click();
+    await expect(interruptor).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByText(/Desactivadas: rechazaremos toda compra en línea/)).toBeVisible();
+
+    const pagar = async (comercio: string, canal: "Presencial" | "Por internet") => {
+      await page.getByLabel("Comercio").fill(comercio);
+      await page.getByLabel(/^Monto/).fill("20.00");
+      await page.getByLabel("Canal").selectOption({ label: canal });
+      await page.getByRole("button", { name: "Pagar" }).click();
+    };
+
+    await pagar("Tienda Web", "Por internet");
+    await expect(page.getByRole("alert")).toContainText("Las compras por internet están desactivadas");
+    await pagar("Bodega del Barrio", "Presencial");
+    await expect(page.getByText(/Compra aprobada en Bodega del Barrio por US\$ 20\.00/)).toBeVisible();
+
+    const web = page.getByRole("listitem").filter({ hasText: "Tienda Web" });
+    await expect(web).toContainText("Por internet");
+    await expect(web).toContainText("Rechazada");
+  });
+});
