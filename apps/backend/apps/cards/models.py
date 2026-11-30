@@ -19,6 +19,8 @@ class Card(models.Model):
 
     class Status(models.TextChoices):
         ACTIVE = "active", "activa"
+        # Congelada por el propio cliente (HU15); bloqueada, por el banco.
+        FROZEN = "frozen", "congelada"
         BLOCKED = "blocked", "bloqueada"
         EXPIRED = "expired", "vencida"
         CANCELLED = "cancelled", "cancelada"
@@ -111,6 +113,10 @@ class CardTransaction(models.Model):
     )
     authorization_code = models.CharField(  # noqa: DJ001 (NULL segun el modelo v3)
         max_length=12, null=True, blank=True, db_column="codigo_autorizacion"
+    )
+    # Código del motivo cuando la operación se rechaza (p. ej. "card_frozen").
+    decline_reason = models.CharField(
+        "motivo de rechazo", max_length=32, blank=True, default="", db_column="motivo_rechazo"
     )
     created_at = models.DateTimeField(auto_now_add=True, db_column="fecha_creacion")
 

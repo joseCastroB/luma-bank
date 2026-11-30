@@ -165,6 +165,7 @@ REST_FRAMEWORK = {
         "login": "10/min",
         "transfer": "20/min",
         "biometrics": "5/min",
+        "card_purchase": "20/min",
     },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
@@ -262,6 +263,17 @@ TRANSFER_TOTP_THRESHOLD = {
     "USD": Decimal(env("TRANSFER_TOTP_THRESHOLD_USD", default="300")),
 }
 INTERBANK_FEE = Decimal(env("INTERBANK_FEE", default="0"))
+# Tarjeta de debito virtual (HU15): limite diario al emitirla y tope que puede fijar el cliente.
+CARD_DEFAULT_DAILY_LIMIT = {
+    "PEN": Decimal(env("CARD_DEFAULT_DAILY_LIMIT_PEN", default="2000")),
+    "USD": Decimal(env("CARD_DEFAULT_DAILY_LIMIT_USD", default="500")),
+}
+CARD_MAX_DAILY_LIMIT = {
+    "PEN": Decimal(env("CARD_MAX_DAILY_LIMIT_PEN", default="10000")),
+    "USD": Decimal(env("CARD_MAX_DAILY_LIMIT_USD", default="3000")),
+}
+# Simulador de compras: permite probar la tarjeta sin una red de pagos real.
+CARD_PURCHASE_SIMULATOR_ENABLED = env.bool("CARD_PURCHASE_SIMULATOR_ENABLED", default=True)
 
 # --- Tipo de cambio ------------------------------------------------------
 EXCHANGE_RATE_URL = env(

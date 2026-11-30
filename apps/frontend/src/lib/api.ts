@@ -114,6 +114,8 @@ async function request<T>(
 export const apiGet = <T>(path: string, auth = false) => request<T>("GET", path, undefined, auth);
 export const apiPost = <T>(path: string, body?: unknown, auth = false) =>
   request<T>("POST", path, body, auth);
+export const apiPut = <T>(path: string, body?: unknown, auth = false) =>
+  request<T>("PUT", path, body, auth);
 
 // --- Endpoints ---------------------------------------------------------
 
@@ -343,3 +345,50 @@ export async function downloadReceipt(code: string): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+// --- HU15: tarjeta de débito virtual --------------------------------
+
+export interface Card {
+  id: number;
+  kind: string;
+  brand: string;
+  last4: string;
+  holder_name: string;
+  expiry: string; // MM/AA
+  status: "active" | "frozen" | "blocked" | "expired" | "cancelled";
+  status_label: string;
+  frozen: boolean;
+  account_number: string;
+  currency: string;
+  daily_limit: string;
+  max_daily_limit: string;
+  spent_today: string;
+  available_today: string;
+  online_purchases_enabled: boolean;
+  created_at: string;
+}
+export interface CardPurchase {
+  id: number;
+  merchant: string;
+  amount: string;
+  currency: string;
+  status: string;
+  status_label: string;
+  approved: boolean;
+  decline_reason: string;
+  decline_message: string;
+  authorization_code: string | null;
+  operation_code: string | null;
+  created_at: string;
+}
+export const getCards = () => apiGet<{ cards: Card[] }>("/api/v1/cards/", true);
+export const issueCard = (accountNumber: string) =>
+  apiPost<Card>("/api/v1/cards/", { account_number: accountNumber }, true);
+export const setCardFrozen = (id: number, frozen: boolean) =>
+  apiPost<Card>(`/api/v1/cards/${id}/freeze/`, { frozen }, true);
+export const setCardDailyLimit = (id: number, dailyLimit: string) =>
+  apiPut<Card>(`/api/v1/cards/${id}/daily-limit/`, { daily_limit: dailyLimit }, true);
+export const getCardPurchases = (id: number) =>
+  apiGet<{ purchases: CardPurchase[] }>(`/api/v1/cards/${id}/purchases/`, true);
+export const simulatePurchase = (id: number, merchant: string, amount: string) =>
+  apiPost<CardPurchase>(`/api/v1/cards/${id}/purchases/`, { merchant, amount }, true);

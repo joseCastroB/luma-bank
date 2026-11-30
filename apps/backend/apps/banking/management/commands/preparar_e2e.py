@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.accounts.services import crypto
 from apps.banking.models import Account, ExchangeRate, SavingsRate, Transaction
 from apps.banking.services import current_savings_rate, open_account, settle
+from apps.cards.models import Card, CardTransaction
 
 User = get_user_model()
 
@@ -39,6 +40,9 @@ class Command(BaseCommand):
             raise CommandError("Este comando solo funciona en desarrollo.")
 
         with transaction.atomic():
+            # Las tarjetas y sus consumos protegen a cuentas y transacciones: van primero.
+            CardTransaction.objects.filter(card__user__email__in=CLIENTES).delete()
+            Card.objects.filter(user__email__in=CLIENTES).delete()
             cuentas = Account.objects.filter(user__email__in=CLIENTES)
             Transaction.objects.filter(
                 Q(source_account__in=cuentas) | Q(destination_account__in=cuentas)
