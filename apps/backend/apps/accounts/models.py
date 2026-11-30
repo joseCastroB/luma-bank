@@ -222,6 +222,8 @@ class Notification(models.Model):
         TRANSFER = "transfer", "transferencia"
         CARD = "card", "tarjeta"
         LOAN = "loan", "préstamo"
+        # Otras operaciones monetarias: depósitos, intereses, conversiones (HU17).
+        OPERATION = "operation", "operación"
         SYSTEM = "system", "sistema"
 
     user = models.ForeignKey(
@@ -243,6 +245,10 @@ class Notification(models.Model):
     body = models.CharField(max_length=500, blank=True, default="", db_column="mensaje")
     read_at = models.DateTimeField(null=True, blank=True, db_column="fecha_lectura")
     created_at = models.DateTimeField(default=timezone.now, db_column="fecha_creacion")
+    # Cuándo salió el correo (HU17); vacío si aún no se envía o falló.
+    emailed_at = models.DateTimeField(
+        "correo enviado", null=True, blank=True, db_column="fecha_envio_correo"
+    )
 
     class Meta:
         db_table = "notificacion"

@@ -275,6 +275,9 @@ CARD_MAX_DAILY_LIMIT = {
 # Simulador de compras: permite probar la tarjeta sin una red de pagos real.
 CARD_PURCHASE_SIMULATOR_ENABLED = env.bool("CARD_PURCHASE_SIMULATOR_ENABLED", default=True)
 
+# Correo de cada operacion monetaria completada (HU17).
+OPERATION_EMAILS_ENABLED = env.bool("OPERATION_EMAILS_ENABLED", default=True)
+
 # --- Tipo de cambio ------------------------------------------------------
 EXCHANGE_RATE_URL = env(
     "EXCHANGE_RATE_URL", default="https://www.sunat.gob.pe/a/txt/tipoCambio.txt"
