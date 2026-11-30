@@ -22,6 +22,7 @@ _CONSULTA = [
 SUPPORT = "Operador de soporte"
 SUPERVISOR = "Supervisor de operaciones"
 AUDITOR = "Auditor"
+SECURITY_OFFICER = "Oficial de seguridad"
 
 ROLES: dict[str, list[str]] = {
     # Atiende al cliente y propone acciones; no puede ejecutarlas.
@@ -38,6 +39,15 @@ ROLES: dict[str, list[str]] = {
         "accounts.view_loginattempt",
         "accounts.view_auditlog",
         "backoffice.view_adminrequest",
+        "backoffice.view_securityalert",
+    ],
+    # Monitorea intentos fallidos y alertas, las atiende y exporta el reporte (HU20).
+    SECURITY_OFFICER: [
+        "accounts.view_user",
+        "accounts.view_loginattempt",
+        "backoffice.view_securityalert",
+        "backoffice.attend_securityalert",
+        "backoffice.export_securityalert",
     ],
 }
 

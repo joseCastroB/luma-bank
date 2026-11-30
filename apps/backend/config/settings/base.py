@@ -280,6 +280,13 @@ CARD_MAX_DAILY_LIMIT = {
 # Simulador de compras: permite probar la tarjeta sin una red de pagos real.
 CARD_PURCHASE_SIMULATOR_ENABLED = env.bool("CARD_PURCHASE_SIMULATOR_ENABLED", default=True)
 
+# Alertas de seguridad (HU20): ventana y umbrales de las reglas.
+SECURITY_ALERT_WINDOW_MINUTES = env.int("SECURITY_ALERT_WINDOW_MINUTES", default=15)
+SECURITY_FACE_MISMATCH_THRESHOLD = env.int("SECURITY_FACE_MISMATCH_THRESHOLD", default=3)
+SECURITY_IP_FAILURE_THRESHOLD = env.int("SECURITY_IP_FAILURE_THRESHOLD", default=10)
+SECURITY_IP_TARGETS_THRESHOLD = env.int("SECURITY_IP_TARGETS_THRESHOLD", default=4)
+SECURITY_ALERT_EMAILS_ENABLED = env.bool("SECURITY_ALERT_EMAILS_ENABLED", default=True)
+
 # Correo de cada operacion monetaria completada (HU17).
 OPERATION_EMAILS_ENABLED = env.bool("OPERATION_EMAILS_ENABLED", default=True)
 

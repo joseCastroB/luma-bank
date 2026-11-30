@@ -1,22 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { AUDITOR, CLAVE, CLIENTE_PANEL, PANEL_URL, SOPORTE, SUPERVISOR } from "./datos";
-
-async function entrar(page: Page, correo: string) {
-  await page.context().clearCookies();
-  await page.goto(`${PANEL_URL}login/`);
-  await page.locator("#id_username").fill(correo);
-  await page.locator("#id_password").fill(CLAVE);
-  await page.locator('input[type="submit"]').click();
-  await expect(page.getByRole("heading", { name: "Funciones disponibles para tu rol" })).toBeVisible();
-}
-
-async function acciones(page: Page): Promise<string[]> {
-  const selector = page.locator('select[name="action"]');
-  if ((await selector.count()) === 0) return [];
-  return selector.locator("option").evaluateAll((opciones) =>
-    opciones.map((o) => (o as HTMLOptionElement).value),
-  );
-}
+import { expect, test } from "@playwright/test";
+import { AUDITOR, CLIENTE_PANEL, PANEL_URL, SOPORTE, SUPERVISOR } from "./datos";
+import { acciones, entrar } from "./panel";
 
 // Un solo caso: cada paso depende del anterior (propone soporte, aprueba supervisor, revisa auditor).
 test("CP-F41 cuatro ojos: soporte propone, supervisor aprueba y queda en la bitácora", async ({ page }) => {

@@ -115,7 +115,19 @@ class TestCadaRolVeSoloLoSuyo:
         }
 
     def test_auditor(self, auditor):
-        assert self._modulos(auditor) == {"User", "LoginAttempt", "AuditLog", "AdminRequest"}
+        assert self._modulos(auditor) == {
+            "User",
+            "LoginAttempt",
+            "AuditLog",
+            "AdminRequest",
+            "SecurityAlert",
+        }
+
+    def test_oficial_de_seguridad(self, db):
+        from apps.backoffice.tests.conftest import _persona, _sesion
+
+        oficial = _sesion(_persona("oficial@lumabank.test", roles.SECURITY_OFFICER))
+        assert self._modulos(oficial) == {"User", "LoginAttempt", "SecurityAlert"}
 
     def test_solo_soporte_puede_proponer(self, soporte, supervisor, auditor):
         assert soporte.get(ADD).status_code == 200

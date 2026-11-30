@@ -1,12 +1,21 @@
-"""Panel administrativo interno de Luma Bank (HU19)."""
+"""Panel administrativo interno de Luma Bank (HU19) y monitoreo de alertas (HU20)."""
 
 from __future__ import annotations
 
+import csv
+from datetime import timedelta
+
 from django import forms
 from django.contrib import admin, messages
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.utils import timezone
+from django.utils.html import format_html
+
+from apps.accounts.services import audit
 
 from . import services
-from .models import AdminRequest
+from .models import AdminRequest, SecurityAlert
 
 admin.site.site_header = "Luma Bank · Panel administrativo"
 admin.site.site_title = "Luma Bank · Panel"
@@ -118,3 +127,149 @@ class AdminRequestAdmin(admin.ModelAdmin):
     @admin.action(description="Rechazar las solicitudes seleccionadas", permissions=["approve"])
     def rechazar(self, request, queryset):
         self._review(request, queryset, services.reject, "rechazadas")
+
+
+_SEVERITY_COLOR = {SecurityAlert.Severity.HIGH: "#b42318", SecurityAlert.Severity.MEDIUM: "#b54708"}
+
+EXPORT_COLUMNS = [
+    ("ID", lambda a: a.pk),
+    ("Primera vez", lambda a: f"{timezone.localtime(a.first_seen_at):%d/%m/%Y %H:%M:%S}"),
+    ("Última vez", lambda a: f"{timezone.localtime(a.last_seen_at):%d/%m/%Y %H:%M:%S}"),
+    ("Tipo", lambda a: a.get_kind_display()),
+    ("Severidad", lambda a: a.get_severity_display()),
+    ("Estado", lambda a: a.get_status_display()),
+    ("Cliente", lambda a: a.user.email if a.user_id else ""),
+    ("Identificador", lambda a: a.identifier),
+    ("IP", lambda a: a.ip_address or ""),
+    ("Ocurrencias", lambda a: a.occurrences),
+    ("Detalle", lambda a: a.description),
+    ("Atendida por", lambda a: a.handled_by.email if a.handled_by_id else ""),
+    (
+        "Fecha de atención",
+        lambda a: f"{timezone.localtime(a.handled_at):%d/%m/%Y %H:%M:%S}" if a.handled_at else "",
+    ),
+]
+
+
+@admin.register(SecurityAlert)
+class SecurityAlertAdmin(admin.ModelAdmin):
+    """
+    Monitoreo de alertas: las genera el sistema, nadie las crea ni borra a mano.
+    Quien tiene `attend` las marca como atendidas; quien tiene `export` descarga
+    el reporte. Ambas acciones quedan en la bitácora.
+    """
+
+    change_list_template = "admin/backoffice/securityalert/change_list.html"
+    list_display = (
+        "id",
+        "severidad",
+        "kind",
+        "status",
+        "user",
+        "ip_address",
+        "occurrences",
+        "last_seen_at",
+        "handled_by",
+    )
+    list_display_links = ("id", "kind")
+    list_filter = ("status", "severity", "kind", "last_seen_at")
+    search_fields = ("identifier", "user__email", "user__dni", "ip_address", "description")
+    date_hierarchy = "last_seen_at"
+    ordering = ("-last_seen_at",)
+    list_select_related = ("user", "handled_by")
+    actions = ["marcar_atendidas", "exportar_csv"]
+
+    @admin.display(description="severidad", ordering="severity")
+    def severidad(self, alert):
+        return format_html(
+            '<strong style="color:{}">{}</strong>',
+            _SEVERITY_COLOR.get(alert.severity, "inherit"),
+            alert.get_severity_display().upper(),
+        )
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in SecurityAlert._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_attend_permission(self, request):
+        return request.user.has_perm("backoffice.attend_securityalert")
+
+    def has_export_permission(self, request):
+        return request.user.has_perm("backoffice.export_securityalert")
+
+    def changelist_view(self, request, extra_context=None):
+        since = timezone.now() - timedelta(hours=24)
+        summary = SecurityAlert.objects.aggregate(
+            open_high=Count(
+                "pk",
+                filter=Q(status=SecurityAlert.Status.OPEN, severity=SecurityAlert.Severity.HIGH),
+            ),
+            open_medium=Count(
+                "pk",
+                filter=Q(status=SecurityAlert.Status.OPEN, severity=SecurityAlert.Severity.MEDIUM),
+            ),
+            last_24h=Count("pk", filter=Q(last_seen_at__gte=since)),
+            spoofing_open=Count(
+                "pk",
+                filter=Q(
+                    status=SecurityAlert.Status.OPEN,
+                    kind__in=[
+                        SecurityAlert.Kind.SPOOFING_LIVENESS,
+                        SecurityAlert.Kind.SPOOFING_FACE,
+                    ],
+                ),
+            ),
+        )
+        extra_context = {**(extra_context or {}), "alert_summary": summary}
+        return super().changelist_view(request, extra_context=extra_context)
+
+    @admin.action(description="Marcar como atendidas", permissions=["attend"])
+    def marcar_atendidas(self, request, queryset):
+        now = timezone.now()
+        attended = 0
+        for alert in queryset.filter(status=SecurityAlert.Status.OPEN).order_by("pk"):
+            alert.status = SecurityAlert.Status.ATTENDED
+            alert.handled_by = request.user
+            alert.handled_at = now
+            alert.save(update_fields=["status", "handled_by", "handled_at"])
+            audit.record(
+                request,
+                "security.alert_attended",
+                entity="alerta_seguridad",
+                entity_id=str(alert.pk),
+                kind=alert.kind,
+            )
+            attended += 1
+        self.message_user(request, f"Alertas atendidas: {attended}.", messages.SUCCESS)
+
+    @admin.action(description="Exportar reporte (CSV)", permissions=["export"])
+    def exportar_csv(self, request, queryset):
+        alerts = list(queryset.select_related("user", "handled_by").order_by("-last_seen_at"))
+        stamp = timezone.localtime()
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="alertas-seguridad-{stamp:%Y%m%d-%H%M}.csv"'
+        )
+        # BOM: Excel abre el archivo con tildes y eñes correctas.
+        response.write("\ufeff")
+        writer = csv.writer(response)
+        writer.writerow([title for title, _ in EXPORT_COLUMNS])
+        for alert in alerts:
+            writer.writerow([value(alert) for _, value in EXPORT_COLUMNS])
+        audit.record(
+            request,
+            "security.alerts_exported",
+            entity="alerta_seguridad",
+            entity_id="",
+            count=len(alerts),
+            ids=[a.pk for a in alerts][:200],
+        )
+        return response

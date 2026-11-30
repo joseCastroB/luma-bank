@@ -105,3 +105,91 @@ class AdminRequest(models.Model):
         return (
             f"#{self.pk} {self.get_action_display()} · {self.client} [{self.get_status_display()}]"
         )
+
+
+class SecurityAlert(models.Model):
+    """
+    Alerta de seguridad para el monitoreo (HU20). Nace de las reglas de
+    `apps.backoffice.alerts` sobre los intentos de inicio de sesión; los
+    intentos repetidos suman ocurrencias a la alerta abierta en vez de crear otra.
+    """
+
+    class Kind(models.TextChoices):
+        SPOOFING_LIVENESS = "spoofing_liveness", "posible suplantación: falló la prueba de vida"
+        SPOOFING_FACE = "spoofing_face", "posible suplantación: rostro no coincide"
+        ACCOUNT_LOCKED = "account_locked", "cuenta bloqueada por intentos fallidos"
+        BRUTE_FORCE = "brute_force", "muchos intentos fallidos desde una IP"
+
+    class Severity(models.TextChoices):
+        HIGH = "high", "alta"
+        MEDIUM = "medium", "media"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "abierta"
+        ATTENDED = "attended", "atendida"
+
+    kind = models.CharField("tipo", max_length=32, choices=Kind.choices, db_column="tipo")
+    severity = models.CharField(
+        "severidad", max_length=8, choices=Severity.choices, db_column="severidad"
+    )
+    status = models.CharField(
+        "estado", max_length=12, choices=Status.choices, default=Status.OPEN, db_column="estado"
+    )
+    user = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="security_alerts",
+        verbose_name="cliente",
+        db_column="usuario_id",
+    )
+    identifier = models.CharField(
+        "identificador", max_length=254, blank=True, default="", db_column="identificador"
+    )
+    ip_address = models.GenericIPAddressField("IP", null=True, blank=True, db_column="direccion_ip")
+    description = models.CharField("detalle", max_length=300, db_column="detalle")
+    occurrences = models.PositiveIntegerField("ocurrencias", default=1, db_column="ocurrencias")
+    first_seen_at = models.DateTimeField(
+        "primera vez", default=timezone.now, db_column="fecha_primera"
+    )
+    last_seen_at = models.DateTimeField(
+        "última vez", default=timezone.now, db_column="fecha_ultima"
+    )
+    last_attempt = models.ForeignKey(
+        "accounts.LoginAttempt",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="alerts",
+        verbose_name="último intento",
+        db_column="intento_login_id",
+    )
+    handled_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="security_alerts_handled",
+        verbose_name="atendida por",
+        db_column="atendida_por_id",
+    )
+    handled_at = models.DateTimeField(
+        "fecha de atención", null=True, blank=True, db_column="fecha_atencion"
+    )
+
+    class Meta:
+        db_table = "alerta_seguridad"
+        verbose_name = "alerta de seguridad"
+        verbose_name_plural = "alertas de seguridad"
+        permissions = [
+            ("attend_securityalert", "Puede marcar alertas como atendidas"),
+            ("export_securityalert", "Puede exportar el reporte de alertas"),
+        ]
+        indexes = [
+            models.Index(fields=["status", "last_seen_at"]),
+            models.Index(fields=["kind", "status"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"#{self.pk} {self.get_kind_display()} [{self.get_severity_display()}]"
